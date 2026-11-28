@@ -10,6 +10,12 @@ The camera shows uncharted space through the mist. Confirmed surfaces become opa
 
 On browsers that grant optional WebXR anchors, the game automatically places up to three on verified floor patches. If tracking jumps, these anchors supply alignment candidates. The previous map still needs repeated depth matches before it reconnects. Saved maps use the existing geometry alignment across browser sessions.
 
+## Clutter and walked paths
+
+The mapper looks for a continuous vertical surface supported by neighboring columns before treating it as a wall. Tabletops, counter faces, shelf edges and other supported clusters become grounded rocks or shrubs sized from their footprint and height. Isolated floating measurements are dropped from the scene. This uses shape and support, so the game can style unfamiliar objects without recognizing specific furniture.
+
+The phone's reliable tracked motion records local free space. A second traversal of the same cell, separated by at least 1.15 m of tracked movement, takes priority over contradictory depth evidence near that floor. Pose jumps and tracking gaps break the recorded segment. Verified free-space cells are saved with the room and transformed into the previous map when tracking recovery successfully merges two regions.
+
 ## Pocket dinosaurs
 
 Look near a newly revealed patch of floor to find the first dinosaur. Feathered teal raptors burrow up through the floor, call, crouch and spring toward the shield. Gold-domed pachycephalosaurs break through a scanned wall or burrow up through the floor, then charge head-first. A contracting amber ring gives time to shoot. Only one dinosaur winds up at a time. A hit pulses the edge of the screen red. Exploration continues after a hit.

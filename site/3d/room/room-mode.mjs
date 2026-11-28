@@ -381,6 +381,7 @@ function onFrame(frame) {
   tracking=!!viewPose && !viewPose.emulatedPosition
   if (!tracking) {
     if(wasTracking) {
+      map.breakTrail()
       lastDepth=0
       verifiedWall=null
     }
@@ -417,6 +418,8 @@ function onFrame(frame) {
     return
   }
   anchoredEye=eye
+  if(!previousFrame || now-previousFrame>.45) map.breakTrail()
+  map.recordWalk(eye)
   if(currentPose) {
     lastPose=currentPose
     lastPoseAt=now
@@ -577,6 +580,7 @@ function onReset(event) {
   if(event.transform?.inverse && !alignment) {
     useSpace(space.getOffsetReferenceSpace(event.transform.inverse))
     lastPose=null
+    map.breakTrail()
     anchoredEye=null
     if(recovery) { recovery.candidates=null; recovery.index=0 }
     fog.reset()
@@ -640,6 +644,7 @@ async function enter(restore=false) {
     if(restore && saved) {
       const previous=new RoomMap()
       previous.restore(saved.tiles)
+      previous.restoreTrail(saved.trail)
       alignment={saved,map:previous,space:null,matches:0,started:performance.now()/1000}
       state.textContent='Finding your saved room'
       announce('Start from the same spot and face the same way. Hold the phone steady, then look around slowly.')

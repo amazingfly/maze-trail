@@ -13,7 +13,7 @@ export function writeRoom(map,origin) {
   const tiles=map.snapshot()
   if(!origin || tiles.length<24) return null
   try {
-    const saved={tiles,origin}
+    const saved={tiles,origin,trail:map.trailSnapshot()}
     localStorage.setItem(storageKey,JSON.stringify(saved))
     return saved
   } catch { return null }

@@ -3,6 +3,7 @@ window.renderSounds=renderSounds
 import { Engine } from '@babylonjs/core/Engines/engine.js'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { Color4 } from '@babylonjs/core/Maths/math.color.js'
+import { RoomMap, surfaceSample, TILE } from '../../site/3d/room/room-map.mjs'
 import { RoomWorld } from '../../site/3d/room/room-world.mjs'
 import { EncounterView } from '../../site/3d/room/encounter-view.mjs'
 
@@ -19,6 +20,44 @@ const base=(id,kind,x,z)=>({id,kind,x,z,y:0,floor:0,age:.55,duration:1,state:'ro
   entry:{x,z:2.06,nx:0,nz:1,key:'stage'}})
 window.renderPose=async name=>{
   view.clear()
+  if(name==='furnished-room') {
+    const furnished=new RoomWorld(engine,{solid:true}), map=new RoomMap()
+    const eye=new Vector3(0,1.65,-1.7)
+    const hits=new Map()
+    function patch(x,y,z,normal) {
+      const tile=surfaceSample({x,y,z},normal,eye)
+      hits.set(tile.key,tile)
+    }
+    for(let u=-10;u<=10;u++) for(let v=-9;v<=11;v++) {
+      patch((u+.5)*TILE,0,(v+.5)*TILE,Vector3.Up())
+      patch((u+.5)*TILE,2.55,(v+.5)*TILE,Vector3.Up())
+    }
+    for(let u=-10;u<=10;u++) for(let j=0;j<10;j++) {
+      patch((u+.5)*TILE,(j+.5)*TILE,2.65,Vector3.Forward())
+      patch(-2.60,(j+.5)*TILE,(u+.5)*TILE,Vector3.Right())
+      patch(2.60,(j+.5)*TILE,(u+.5)*TILE,Vector3.Right())
+      patch((u+.5)*TILE,(j+.5)*TILE,-2.10,Vector3.Forward())
+    }
+    for(let u=-8;u<-4;u++) for(let v=2;v<9;v++)
+      patch((u+.5)*TILE,.94,(v+.5)*TILE,Vector3.Up())
+    for(let u=2;u<5;u++) for(let v=3;v<6;v++)
+      patch((u+.5)*TILE,.57,(v+.5)*TILE,Vector3.Up())
+    map.restore([...hits.values()])
+    const room=map.survey(eye)
+    if(!room.props.size) throw new Error('Furniture fixture made no props')
+    furnished.rebuild(map.confirmed(),room)
+    furnished.setImmersive(true)
+    const cam=furnished.scene.activeCamera
+    cam.position.copyFrom(eye)
+    cam.fov=1.3
+    cam.setTarget(new Vector3(0,.16,1.65))
+    furnished.scene.render()
+    await furnished.scene.whenReadyAsync()
+    furnished.scene.render()
+    const count=furnished.scene.getActiveMeshes().length
+    furnished.dispose()
+    return {meshes:count,propGroups:room.props.size}
+  }
   let seed=39451
   Math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
   const a=base(1,'raptor',.44,.86), b=base(2,'domer',-.42,1.42)

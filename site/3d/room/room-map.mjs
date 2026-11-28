@@ -1,3 +1,5 @@
+import { classifyRoom } from './room-structure.mjs'
+
 // Distances are in meters in the XR reference space.
 export const TILE = .26
 const VOXEL = .05
@@ -39,6 +41,57 @@ export class RoomMap {
   scan = 0
   room = null
   enclosedScans = 0
+  walked = new Map()
+  walkDistance = 0
+  lastWalk = null
+
+  breakTrail() { this.lastWalk=null }
+
+  recordWalk(eye) {
+    const floor=this.room?.floor
+    if(!floor?.count || eye.y-floor.y<.85 || eye.y-floor.y>2.15) {this.breakTrail();return}
+    const from=this.lastWalk??eye
+    const stride=Math.hypot(eye.x-from.x,eye.z-from.z)
+    if(this.lastWalk && stride<.16) return
+    this.lastWalk=copy(eye)
+    if(stride>1.3) return
+    this.walkDistance+=stride
+    const steps=Math.max(1,Math.ceil(stride/.11))
+    for(let i=0;i<=steps;i++) {
+      const t=i/steps,x=from.x+(eye.x-from.x)*t,z=from.z+(eye.z-from.z)*t
+      const u=cell(x),v=cell(z),key=key2(u,v)+':'+Math.round(floor.y/.55)
+      const seen=this.walked.get(key)
+      if(seen && this.walkDistance-seen.last<1.15) continue
+      if(!seen && this.walked.size>=6000) continue
+      const passes=Math.min(3,(seen?.passes??0)+1)
+      this.walked.set(key,{x:(u+.5)*TILE,z:(v+.5)*TILE,y:floor.y,passes,last:this.walkDistance})
+      if(passes===2) this.changed++
+    }
+  }
+
+  walkedThrough(point,baseY) {
+    const u=cell(point.x),v=cell(point.z)
+    for(let band=Math.round(baseY/.55)-1;band<=Math.round(baseY/.55)+1;band++) {
+      const p=this.walked.get(key2(u,v)+':'+band)
+      if(p?.passes>=2 && Math.abs(baseY-p.y)<.37 && point.y>p.y+.22 && point.y<p.y+1.97) return true
+    }
+    return false
+  }
+
+  trailSnapshot() {
+    return [...this.walked.values()].filter(p=>p.passes>=2).map(({x,y,z,passes})=>({x,y,z,passes}))
+  }
+
+  restoreTrail(path=[]) {
+    if(!Array.isArray(path)) return
+    for(const p of path.slice(0,6000)) {
+      if(![p?.x,p?.y,p?.z].every(Number.isFinite) || !Number.isInteger(p.passes) || p.passes<2) continue
+      const key=key2(cell(p.x),cell(p.z))+':'+Math.round(p.y/.55)
+      if(this.walked.has(key) || this.walked.size>=6000) continue
+      this.walked.set(key,{...p,last:-Infinity})
+      this.changed++
+    }
+  }
 
   snapshot() {
     return this.confirmed().map(({kind,key,u,v,nx,nz,plane})=>({kind,key,u,v,nx,nz,plane}))
@@ -167,21 +220,33 @@ export class RoomMap {
         pile.push(tile)
         bands.set(band,pile)
       }
-      const largest = [...bands.values()].sort((a,b)=>b.length-a.length)[0] ?? []
-      return {count:largest.length,y:largest.reduce((sum,t)=>sum+t.plane,0)/largest.length,tiles:largest}
+      const ranked=[...bands.values()].sort((a,b)=>b.length-a.length)
+      let selected=ranked[0]??[]
+      if(kind==='floor') {
+        // A tabletop can dominate the depth image. Prefer a substantial
+        // lower plane when both layers are clearly present.
+        const plausible=ranked.filter(pile=>pile.length>=Math.max(12,selected.length*.30) &&
+          eye.y-pile[0].plane>=.9)
+        for(const pile of plausible) if(pile[0].plane<selected[0].plane-.28) selected=pile
+      }
+      return {count:selected.length,y:selected.reduce((sum,t)=>sum+t.plane,0)/selected.length,tiles:selected}
     }
     const floor=band('floor',-2.35,-.56), roof=band('ceiling',.26,3.1)
     const result = {floor,roof,sealed:false,durable:false,cells:new Set(),fraction:0}
     this.room = result
+    const structure=classifyRoom(tiles,floor,roof,p=>this.walkedThrough(p,floor.y),tileCenter,TILE)
+    Object.assign(result,structure)
     const occupied = new Map()
     const wallTop=roof.count?Math.min(roof.y-.20,floor.y+1.94):floor.y+1.94
     for (const wall of tiles) {
-      if (!floor.count || wall.kind!=='wall') continue
+      if (!structure.walls.has(wall.key)) continue
       const center=tileCenter(wall)
       if (center.y<floor.y+.42 || center.y>wallTop) continue
       for (const offset of [-.145,0,.145]) {
         for (const depth of [-.045,.045]) {
-          const key=key2(cell(center.x+wall.nz*offset+wall.nx*depth),cell(center.z-wall.nx*offset+wall.nz*depth))
+          const u=cell(center.x+wall.nz*offset+wall.nx*depth), v=cell(center.z-wall.nx*offset+wall.nz*depth)
+          const key=key2(u,v)
+          if (this.walkedThrough({x:(u+.5)*TILE,y:center.y,z:(v+.5)*TILE},floor.y)) continue
           if (!occupied.has(key)) occupied.set(key,new Set())
           occupied.get(key).add(wall.v)
         }
@@ -225,7 +290,7 @@ export class RoomMap {
   wallTarget(eye,direction,tiles=this.confirmed()) {
     let nearest=null
     for (const tile of tiles) {
-      if (tile.kind!=='wall') continue
+      if (tile.kind!=='wall' || (this.room?.walls && !this.room.walls.has(tile.key))) continue
       const incidence=direction.x*tile.nx+direction.z*tile.nz
       if (Math.abs(incidence)<.20) continue
       const distance=(tile.plane-eye.x*tile.nx-eye.z*tile.nz)/incidence

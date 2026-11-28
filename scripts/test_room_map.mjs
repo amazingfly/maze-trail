@@ -124,3 +124,49 @@ mergeRecoveredTiles(target,temporary,Matrix.Translation(2.6,0,0),eye)
 assert.ok(target.tiles.has('floor:13:0:0'))
 assert.ok(target.tiles.has('floor:0:0:0'))
 console.log('Passed exploration beyond the start and merging newly mapped tiles after an origin shift.')
+
+const cluttered=new RoomMap()
+const clutterEye=new Vector3(0,1.55,0)
+const {surfaceSample,TILE}=await import('../site/3d/room/room-map.mjs')
+const collected=new Map()
+const patch=(x,y,z,normal)=>{
+  const surface=surfaceSample({x,y,z},normal,clutterEye)
+  collected.set(surface.key,surface)
+  return surface.key
+}
+for(let u=-7;u<=7;u++) for(let v=-7;v<=7;v++) {
+  patch((u+.5)*TILE,0,(v+.5)*TILE,Vector3.Up())
+  patch((u+.5)*TILE,2.55,(v+.5)*TILE,Vector3.Up())
+}
+for(let u=-7;u<=7;u++) for(let j=0;j<9;j++) {
+  patch((u+.5)*TILE,(j+.5)*TILE,2,Vector3.Forward())
+}
+const tableTop=[]
+for(let u=-1;u<=2;u++) for(let v=2;v<=5;v++) {
+  tableTop.push(patch((u+.5)*TILE,.77,(v+.5)*TILE,Vector3.Up()))
+}
+const falseWall=patch(.13,1.19,.81,Vector3.Forward())
+const trueWall=patch(.13,1.19,2,Vector3.Forward())
+const floating=patch(1.61,1.23,-.79,Vector3.Forward())
+cluttered.restore([...collected.values()])
+let result=cluttered.survey(clutterEye)
+assert.equal(result.floor.y,0)
+assert.ok(result.walls.has(trueWall))
+assert.ok(!result.walls.has(falseWall) && !result.walls.has(floating))
+assert.ok(result.props.size>0 && result.obstacles.size>=tableTop.length)
+assert.ok(!result.obstacles.has('6:-4'),'one floating depth patch is ignored')
+const from=new Vector3(.13,1.55,-.50), through=new Vector3(.13,1.55,.81)
+for(let i=0;i<60;i++) cluttered.recordWalk(from)
+assert.equal(cluttered.trailSnapshot().length,0,'standing still is not repeat traversal')
+for(let pass=0;pass<3;pass++) for(let i=0;i<=14;i++) {
+  const t=pass%2?1-i/14:i/14
+  cluttered.recordWalk(Vector3.Lerp(from,through.add(new Vector3(0,0,.8)),t))
+}
+assert.ok(cluttered.walkedThrough(through,0),'repeated route marks free space')
+assert.ok(!cluttered.walkedThrough(through,2.7),'route does not affect another floor')
+result=cluttered.survey(clutterEye)
+assert.ok(!result.obstacles.has('0:3'),'the route overrides prop evidence')
+const reopened=new RoomMap()
+reopened.restoreTrail(cluttered.trailSnapshot())
+assert.ok(reopened.walkedThrough(through,0),'verified route survives reload')
+console.log('Passed grounded furniture, floating-patch rejection, structural boundaries and saved traversed corridors.')

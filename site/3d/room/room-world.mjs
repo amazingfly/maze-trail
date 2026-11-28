@@ -16,7 +16,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js'
 import '@babylonjs/core/Meshes/thinInstanceMesh.js'
-import { fern, creeper } from '../flora.mjs'
+import { fern, creeper, broadleaf } from '../flora.mjs'
 import { Hatchling } from '../hatchling.mjs'
 import { advanceGaitClock } from '../hatchling-play.mjs'
 import { TILE, tileCenter, tileInAperture } from './room-map.mjs'
@@ -160,12 +160,15 @@ function mappedMesh(scene,alpha,solid=false) {
   const plants=solid?{
     fern:fern('room ferns',{},scene),
     vine:creeper('room creepers',{},scene),
-    stone:CreateIcoSphere('room outcrops',{radius:1,subdivisions:1,flat:true},scene)
+    stone:CreateIcoSphere('room outcrops',{radius:1,subdivisions:1,flat:true},scene),
+    boulder:CreateIcoSphere('grounded boulders',{radius:1,subdivisions:1,flat:true},scene),
+    shrub:broadleaf('grounded shrubs',{},scene)
   }:null
   if(plants) {
     const leaf=material(scene,'room leaves','#ffffff')
+    const boulder=textured(scene,'rock')
     for(const [kind,mesh] of Object.entries(plants)) {
-      mesh.material=kind==='stone'?materials.wall:leaf
+      mesh.material=kind==='stone'?materials.wall:kind==='boulder'?boulder:leaf
       mesh.isPickable=false
       mesh.setEnabled(false)
     }
@@ -191,12 +194,27 @@ function mappedMesh(scene,alpha,solid=false) {
   }
   const rebuild=(tiles,room,apertures)=>{
     const geometry=Object.fromEntries(Object.keys(meshes).map(kind=>[kind,empty()]))
-    const instances={fern:[],vine:[],stone:[]}
+    const instances={fern:[],vine:[],stone:[],boulder:[],shrub:[]}
+    if(plants) for(const prop of room.props?.values()??[]) {
+      const {minU,maxU,minV,maxV}=prop
+      const x=(minU+maxU+1)*TILE/2,z=(minV+maxV+1)*TILE/2
+      const width=(maxU-minU+1)*TILE, depth=(maxV-minV+1)*TILE
+      const height=prop.height
+      const shrub=height<.82 && width/depth>.55 && width/depth<1.8
+      const kind=shrub?'shrub':'boulder'
+      if(instances[kind].length>=36) continue
+      const rockHeight=Math.min(height,Math.max(.38,Math.max(width,depth)*1.35))
+      const y=room.floor.y+(shrub?.008:rockHeight*.43)
+      const scale=shrub?new Vector3(width,height*1.45,depth):
+        new Vector3(width*.55,rockHeight*.57,depth*.55)
+      instances[kind].push(Matrix.Compose(scale,Quaternion.Identity(),new Vector3(x,y,z)))
+    }
     function decorate(kind,center,angle,size,depth=size) {
       if(instances[kind].length>=36) return
       instances[kind].push(Matrix.Compose(new Vector3(size,size,depth),Quaternion.RotationAxis(Vector3.Up(),angle),center))
     }
     for (const tile of tiles) {
+      if (tile.kind==='wall' && room.walls && !room.walls.has(tile.key)) continue
       if (tile.kind==='wall' && apertures.some(a=>tileInAperture(tile,a))) continue
       if (tile.kind==='floor' && (!room.floor.count || Math.abs(tile.plane-room.floor.y)>.24)) continue
       if (tile.kind==='ceiling' && (!room.roof.count || Math.abs(tile.plane-room.roof.y)>.26)) continue
@@ -205,7 +223,7 @@ function mappedMesh(scene,alpha,solid=false) {
         const growth=solid && Math.sin(center.x*.86+center.z*.87)+Math.cos(center.x*.40-center.z*1.20)>.78
         quad(geometry[growth?'hedge':'wall'],center,TILE*1.008,TILE*1.008,new Vector3(tile.nz,0,-tile.nx),Vector3.Up(),
           (p)=>[(p.x*tile.nz-p.z*tile.nx)*.8,p.y*.8])
-        if(plants && !growth && tile.u%2===0 && tile.v%2===0 &&
+        if(plants && room.floor.count && center.y<room.floor.y+.55 && !growth && tile.u%2===0 && tile.v%2===0 &&
           random(tile.u*431+tile.v*53+tile.plane*5)>.73) {
           decorate('stone',center,Math.atan2(tile.nx,tile.nz),.16+random(tile.u+tile.v)*.14,.10)
         }

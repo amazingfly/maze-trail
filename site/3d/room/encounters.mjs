@@ -19,7 +19,7 @@ export function floorRoutes(room,eye) {
   const nodes=new Map(), queue=[]
   for(const t of room.floor.tiles??[]) {
     const k=key(t.u,t.v)
-    if(!room.barrier?.has(k) && (!room.sealed || room.cells.has(k))) nodes.set(k,{...tileCenter(t),u:t.u,v:t.v,next:null,steps:Infinity})
+    if(!room.obstacles?.has(k) && !room.barrier?.has(k) && (!room.sealed || room.cells.has(k))) nodes.set(k,{...tileCenter(t),u:t.u,v:t.v,next:null,steps:Infinity})
   }
   const [u,v]=cell(eye)
   let start=nodes.get(key(u,v))
@@ -79,10 +79,10 @@ export class Encounters {
     this.score=0;this.serial=0;this.enabled=false
   }
   survey(room,eye,walls) {
-    this.barrier=room.barrier
+    this.barrier=new Set([...(room.barrier??[]),...(room.obstacles??[])])
     this.routes=floorRoutes(room,eye)
     this.enabled=this.routes.size>=6
-    this.edges=walls.filter(t=>t.kind==='wall' && Math.abs(tileCenter(t).y-room.floor.y-.45)<.14)
+    this.edges=walls.filter(t=>t.kind==='wall' && (!room.walls || room.walls.has(t.key)) && Math.abs(tileCenter(t).y-room.floor.y-.45)<.14)
   }
   node(p) {return this.routes.get(key(...cell(p)))}
   spawn(eye,look) {
