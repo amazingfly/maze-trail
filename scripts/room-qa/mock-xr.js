@@ -3,7 +3,7 @@
  const start=nativeNow()
  Object.defineProperty(performance,'now',{value:()=>start+(nativeNow()-start)*6})
  const aspect=390/844, f=1/Math.tan(.69), projection=new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,-1.0025,-1,0,0,-.06,0])
- let forced=null, openDoor=false, session, tracking=true, haveDepth=true, depthWidth=1,wallOnly=false
+ let forced=null, openDoor=false, session, tracking=true, haveDepth=true, depthWidth=1,wallOnly=false,floorOnly=false
  window.XRRigidTransform=class {
    constructor(position,orientation={x:0,y:0,z:0,w:1}) {this.position=position;this.orientation=orientation}
  }
@@ -70,6 +70,7 @@
         const hit=(2-pos[2])/d[2], localX=pos[0]+hit*d[0], localY=pos[1]+hit*d[1]
         if (hit>.19&&hit<dist&&(Math.abs(localX)>.55||localY>2.1)) dist=hit
       }
+      if(floorOnly && Math.abs(pos[1]+dist*d[1])>.03) return 0
       return dist<8?dist:0
     }})}
  }
@@ -95,7 +96,7 @@
      const event=new Event('reset')
      event.transform={inverse:new XRRigidTransform({x:3.1,y:0,z:0},{x:0,y:0,z:0,w:1})}
      reference.dispatchEvent(event)
-   }, wander:v=>{emulatedShift=v}, noPose:v=>{noPose=v}, pause:v=>{tracking=!v}, depth:v=>{haveDepth=v}, width:v=>{depthWidth=v}, wallOnly:v=>{wallOnly=v}, reset:()=>reference.dispatchEvent(new Event('reset'))}
+   }, wander:v=>{emulatedShift=v}, noPose:v=>{noPose=v}, pause:v=>{tracking=!v}, depth:v=>{haveDepth=v}, width:v=>{depthWidth=v}, wallOnly:v=>{wallOnly=v}, floorOnly:v=>{floorOnly=v}, reset:()=>reference.dispatchEvent(new Event('reset'))}
  window.XRWebGLLayer=class {
    constructor(_session,gl) {
      this.framebufferWidth=390;this.framebufferHeight=844

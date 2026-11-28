@@ -176,14 +176,14 @@ with sync_playwright() as pw:
     assert page.locator("#tag-count").inner_text()=="1"
     page.evaluate("mockRoom.pause(true)")
     page.wait_for_function("document.querySelector('#phaser').disabled")
-    page.evaluate("mockRoom.jump();mockRoom.wallOnly(true);mockRoom.pause(false)")
+    page.evaluate("mockRoom.jump();mockRoom.floorOnly(true);mockRoom.aim(0,-1.04);mockRoom.pause(false)")
     page.locator("#phaser:enabled").wait_for()
     page.wait_for_function("document.getElementById('ar-ui').dataset.charges==='false'")
     page.wait_for_function("mockRoom.snapshot()>3500")
     assert page.locator("#tag-count").inner_text()=="1","Tracker jump reset the score"
     capture("tracking-recovery")
     assert page.locator("#ar-ui").get_attribute("data-charges")=="false"
-    page.evaluate("mockRoom.wallOnly(false);mockRoom.aim(0,-.48)")
+    page.evaluate("mockRoom.floorOnly(false);mockRoom.aim(0,-.48)")
     page.wait_for_function("mockRoom.snapshot()>10000")
     page.evaluate("mockRoom.aim(0,0)")
     page.wait_for_function("document.querySelector('#ar-ui').dataset.charges==='true'")
