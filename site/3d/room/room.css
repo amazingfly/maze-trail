@@ -59,3 +59,8 @@ button:focus-visible,.button:focus-visible { outline:2px solid #f9f1c1; outline-
 #camera-view { margin-left:auto; }
 #camera-view:not([hidden]) + #sound { margin-left:0; }
 #camera-view[aria-pressed=true] { color:#202517; background:#f0df8b; }
+
+.rescued { display:none; color:#ffdf88; white-space:nowrap; }
+#ar-ui[data-rescue=true] .rescued { display:inline; }
+#rescue-objective { margin:0; padding:5px 10px; background:#10352fef; border:1px solid #77e2cb99;
+  border-radius:8px; color:#b6ffe9; text-align:center; font-size:.81rem; font-weight:700; }

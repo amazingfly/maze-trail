@@ -588,6 +588,8 @@ export class Hatchling {
     const shake=action==='sneeze'?Math.sin(Math.PI*clamp((progress-.08)/.84)):0
     const scratch=action==='scratch'?act:0
     const wag=action==='wag'?act:0
+    const feeding=action==='feed'?act:0
+    const chew=feeding*(.40+.60*Math.sin(progress*TAU*4)**2)
     const yawn=action==='yawn'?act:0
     const gape=yawn*smooth((progress-.09)/.44)*smooth((.88-progress)/.26)
     const exhale=yawn*smooth((progress-.58)/.17)*smooth((1-progress)/.18)
@@ -660,6 +662,10 @@ export class Hatchling {
     this.head.rotation.x-=(this.kind==='longneck'?.16:.09)*lift+.13*inhale
     this.head.rotation.z+=.26*tilt-.037*settle
     this.jaw.rotation.x=.012+voice*(adult?.86:.67)+roar*.22+shake*.34*Math.exp(-((progress-.49)**2)/.013)
+    this.body.rotation.x+=feeding*.16
+    this.neck.rotation.x+=feeding*(this.kind==='longneck'?.69:.48)
+    this.head.rotation.x+=feeding*.30+chew*.071
+    this.jaw.rotation.x+=chew*.27
     this.head.rotation.x+=(this.kind==='longneck'?.28:.18)*watchingFoot-.16*gape+.07*exhale
     this.head.rotation.y+=this.listenSide*(.22*watchingFoot+.12*drag)
     this.jaw.rotation.x=Math.max(this.jaw.rotation.x,.012+(adult?.68:.75)*gape)

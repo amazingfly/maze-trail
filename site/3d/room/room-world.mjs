@@ -562,7 +562,7 @@ export class RoomWorld {
     this.portals=this.portals.filter(item=>item!==portal)
   }
 
-  clearProgress() {
+  clearProgress({keepGeometry=false}={}) {
     this.crystals.forEach(({mesh})=>mesh.dispose())
     this.particles.forEach(({mesh})=>mesh.dispose())
     this.portals.slice().forEach(portal=>this.removePortal(portal))
@@ -570,7 +570,7 @@ export class RoomWorld {
     this.crystals=[]
     this.particles=[]
     this.animals=[]
-    this.rebuild([],{floor:{count:0},roof:{count:0}})
+    if(!keepGeometry) this.rebuild([],{floor:{count:0},roof:{count:0}})
   }
 
   dispose() {

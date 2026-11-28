@@ -136,6 +136,12 @@ export class JungleAudio {
     if(kind==='collect') {
       for(const [i,note] of [523,659,784,1047].entries()) tone(note,note*.996,.32,.14,{delay:i*.052,type:'triangle'})
     }
+    if(kind==='forage') {
+      for(let i=0;i<3;i++) {
+        tone(1950-i*170,420,.13,.10,{noise:true,delay:i*.19,attack:.007})
+        tone(255,160,.10,.075,{type:'triangle',delay:i*.19+.025})
+      }
+    }
     if(kind==='fuse') tone(920,500,.78,.15,{noise:true})
     if(kind==='blast') {
       tone(123,39,.88,.71,{attack:.009})

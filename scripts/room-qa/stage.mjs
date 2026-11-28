@@ -3,6 +3,8 @@ window.renderSounds=renderSounds
 import { Engine } from '@babylonjs/core/Engines/engine.js'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { Color4 } from '@babylonjs/core/Maths/math.color.js'
+import { floorRoutes } from '../../site/3d/room/encounters.mjs'
+import { RoomRescue } from '../../site/3d/room/room-rescue.mjs'
 import { RoomMap, surfaceSample, TILE } from '../../site/3d/room/room-map.mjs'
 import { RoomWorld } from '../../site/3d/room/room-world.mjs'
 import { EncounterView } from '../../site/3d/room/encounter-view.mjs'
@@ -20,7 +22,7 @@ const base=(id,kind,x,z)=>({id,kind,x,z,y:0,floor:0,age:.55,duration:1,state:'ro
   entry:{x,z:2.06,nx:0,nz:1,key:'stage'}})
 window.renderPose=async name=>{
   view.clear()
-  if(name==='furnished-room') {
+  if(name==='furnished-room' || name.startsWith('rescue-')) {
     const furnished=new RoomWorld(engine,{solid:true}), map=new RoomMap()
     const eye=new Vector3(0,1.65,-1.7)
     const hits=new Map()
@@ -43,7 +45,8 @@ window.renderPose=async name=>{
     for(let u=2;u<5;u++) for(let v=3;v<6;v++)
       patch((u+.5)*TILE,.57,(v+.5)*TILE,Vector3.Up())
     map.restore([...hits.values()])
-    const room=map.survey(eye)
+    let room
+    for(let i=0;i<3;i++) room=map.survey(eye)
     if(!room.props.size) throw new Error('Furniture fixture made no props')
     furnished.rebuild(map.confirmed(),room)
     furnished.setImmersive(true)
@@ -51,6 +54,55 @@ window.renderPose=async name=>{
     cam.position.copyFrom(eye)
     cam.fov=1.3
     cam.setTarget(new Vector3(0,.16,1.65))
+    if(name.startsWith('rescue-')) {
+      let finishes=0, meals=0
+      const audio={play(kind){if(kind==='forage') meals++},hatchlingCall(){}}
+      const quest=new RoomRescue(furnished,audio,()=>{},()=>finishes++)
+      const look=new Vector3(0,-.3,1).normalize()
+      const tick=(pos,frames=1)=>{for(let i=0;i<frames;i++) quest.update(.05,true,true,room,pos,look)}
+      const above=p=>new Vector3(p.x,p.y+1.5,p.z)
+      quest.update(.05,false,true,room,eye,look)
+      if(quest.root) throw new Error('Rescue spawned outside mapped view')
+      tick(eye)
+      if(!quest.baby || !quest.gem || !quest.gate || !quest.food.length) throw new Error('Missing verified rescue sites')
+      if(quest.gate.light.isEnabled()) throw new Error('Gate opened before the key')
+      const a=quest.baby
+      const food=quest.food.slice().sort((l,r)=>Math.hypot(l.x-a.x,l.z-a.z)-Math.hypot(r.x-a.x,r.z-a.z))[0]
+      const cameraAt=(p,close=false)=>{
+        const views=[...floorRoutes(room,p).values()].filter(v=>v.steps>=2 && v.steps<=7)
+        const cost=v=>Math.abs(Math.hypot(v.x-p.x,v.z-p.z)-(close?.78:1.28))
+          +Math.abs(v.x-p.x)*.19 + (v.z>p.z?.18:0)
+          +(name==='rescue-meal' && (v.x-quest.gate.x)*(p.x-quest.gate.x)
+          +(v.z-quest.gate.z)*(p.z-quest.gate.z)<0?3:0)
+        const from=views.sort((a,b)=>cost(a)-cost(b))[0]??eye
+        cam.position.set(from.x,p.y+(close?.61:1.13),from.z)
+        cam.setTarget(new Vector3(p.x,p.y+(close?.25:.57),p.z))
+      }
+      if(name==='rescue-key') cameraAt(quest.gem)
+      else {
+        tick(above(a))
+        if(!a.following) throw new Error('The hatchling did not follow')
+        for(let i=0;i<160 && !meals;i++) tick(above(food))
+        if(!meals || quest.food.includes(food)) throw new Error('The hatchling did not eat')
+        if(name==='rescue-meal') cameraAt(a,true)
+        else {
+          const gate=quest.gate
+          tick(above(gate),100)
+          if(finishes || quest.finishedAt) throw new Error('Rescued without the key')
+          tick(above(quest.gem))
+          if(!quest.gemHeld || !gate.light.isEnabled()) throw new Error('Portal did not open')
+          if(name==='rescue-gate') cameraAt(gate)
+          else {
+            tick(above(gate),180)
+            if(finishes!==1 || quest.round!==1) throw new Error('The hatchling did not complete the rescue')
+            tick(above(gate),80)
+            if(!quest.baby || quest.baby.kind===a.kind || quest.gemHeld) throw new Error('The next rescue did not reset')
+            if(map.confirmed().length!==hits.size) throw new Error('Rescue changed the map')
+            cameraAt(quest.baby,true)
+          }
+        }
+      }
+    }
     furnished.scene.render()
     await furnished.scene.whenReadyAsync()
     furnished.scene.render()

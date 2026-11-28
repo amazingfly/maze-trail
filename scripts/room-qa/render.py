@@ -25,11 +25,12 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
     stage = Path(directory)
     subprocess.run([str(root / "node_modules/.bin/esbuild"), str(root / "scripts/room-qa/stage.mjs"),
                     "--bundle", "--format=esm", "--log-level=warning", "--outfile="+str(stage/"stage.js")], check=True)
-    if "furnished-room" in args.poses:
+    uses_maze_art = any(pose == "furnished-room" or pose.startswith("rescue-") for pose in args.poses)
+    if uses_maze_art:
         (stage/"assets").mkdir()
         shutil.copytree(root/"site/3d/environment",stage/"environment")
         (stage/"assets/stage.js").symlink_to(stage/"stage.js")
-    module = "assets/stage.js" if "furnished-room" in args.poses else "stage.js"
+    module = "assets/stage.js" if uses_maze_art else "stage.js"
     (stage/"index.html").write_text('<style>*{margin:0}canvas{width:100vw;height:100vh;display:block}</style><canvas></canvas><script type=module src="'+module+'"></script>')
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=directory))
     Thread(target=server.serve_forever, daemon=True).start()

@@ -2,6 +2,7 @@ import { Engine } from '@babylonjs/core/Engines/engine.js'
 import { WebXRExperienceHelper } from '@babylonjs/core/XR/webXRExperienceHelper.js'
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { RoomMap, TILE, tileCenter, tileInAperture } from './room-map.mjs'
+import { RoomRescue } from './room-rescue.mjs'
 import { RoomWorld } from './room-world.mjs'
 import { readRoom, writeRoom, cameraOrigin, roomOffset, matchesRoom } from './saved-room.mjs'
 import { mergeRecoveredTiles, recoveryTransform } from './map-recovery.mjs'
@@ -17,6 +18,7 @@ const resume=id('resume')
 const begin=id('begin'), ar=id('ar-ui'), canvas=id('ar-canvas')
 const setup=id('room-start'), message=id('room-message'), state=id('scan-state')
 const action=id('charge'), exterior=id('exterior'), report=id('report')
+const rescueLabel=id('rescue-objective'), rescuedLabel=id('rescued-count')
 const fog=new DiscoveryFog(id('discovery-fog'))
 const audio=new JungleAudio()
 const maximumOpenings=6
@@ -108,7 +110,7 @@ function useSpace(next) {
 function recoverTracking() {
   if(!lastPose || !map.changed) return
   saveMap()
-  if(!recovery || map.tiles.size>recovery.map.tiles.size) {
+  if(!recovery) {
     recovery={map,origin,portals:world.portals.map(p=>({
       x:p.x,z:p.z,nx:p.nx,nz:p.nz,top:p.top,bottom:p.bottom,width:p.width,
       floorY:p.floorY,key:p.key,kind:p.kind
@@ -117,7 +119,7 @@ function recoverTracking() {
     recovery.candidates=null
   }
   const charges=ammo+Number(!!fire), score=encounter.score
-  restartSurvey('')
+  restartSurvey('',true)
   ammo=charges
   encounter.score=score
   tally.textContent=score
@@ -241,7 +243,7 @@ id('sound').addEventListener('click',()=>{
   try {localStorage.setItem('room-muted',String(muted))} catch {}
   setSound()
 })
-let creatures, inverseProjection, cameraWorld, previousFrame, fresh=false
+let creatures, rescue, rescued=0, inverseProjection, cameraWorld, previousFrame, fresh=false
 const field=id('phaser'), hits=id('shield-hit'), tally=id('tag-count')
 function onEncounter(type,actor,direction) {
   creatures.event(type,actor,eye,direction)
@@ -273,9 +275,9 @@ function firePhaser(event) {
     const local=Vector3.TransformCoordinates(new Vector3(x,y,-1),inverseProjection)
     dir=Vector3.TransformNormal(local,cameraWorld).normalize()
   }
-  encounter.shoot(eye,dir,performance.now()/1000)
+  if(recovery || !rescue?.interact(eye,dir)) encounter.shoot(eye,dir,performance.now()/1000)
 }
-function resetMap(reason='') {
+function resetMap(reason='',keepRescue=false) {
   immersive=false
   mappedAt=0
   ar.dataset.world='false'
@@ -284,6 +286,9 @@ function resetMap(reason='') {
   lastFusion=saveAt=saveVersion=0
   alignment=null
   encounter.reset()
+  if(!keepRescue) rescue?.clear()
+  if(rescue) rescue.round=rescued
+  rescueLabel.hidden=true
   creatures?.clear()
   previousFrame=null
   fresh=false
@@ -321,6 +326,7 @@ function announce(text) {
 function updateControls() {
   field.disabled=cameraOnly || !tracking || !fresh
   ar.dataset.armed=String(encounter.enabled || surveyed)
+  ar.dataset.rescue=String(worldMode && surveyed)
   ar.dataset.charges=String(surveyed)
   ar.dataset.lock=String(!field.disabled && encounter.enabled && !!autoAim(encounter.actors,eye,look))
   const locked=cameraOnly || !tracking || !fresh || !wall || !surveyed || fire || world.portals.length>=maximumOpenings
@@ -520,7 +526,29 @@ function onFrame(frame) {
   }
   if (!cameraOnly && fresh && surveyed && world.collect(eye,look)) pickup()
   if(fresh) plantAnchor(frame,now)
+  if(rescue) {
+    rescue.update(dt,immersive && !cameraOnly && !recovery,playing,room,eye,look)
+    const objective=rescue.progress()
+    rescueLabel.hidden=!rescue.visible || !objective
+    if(rescueLabel.textContent!==objective) rescueLabel.textContent=objective
+  }
   updateControls()
+}
+
+function completeRescue() {
+  rescued++
+  rescuedLabel.textContent=rescued
+  encounter.reset()
+  creatures.clear()
+  tally.textContent=0
+  world.clearProgress({keepGeometry:true})
+  world.rebuild(tiles,room)
+  ammo=0
+  fire=null
+  verifiedWall=wall=null
+  previewMode=false
+  nextCrystal=0
+  announce('Rescued! A new hatchling and portal key are on their way.')
 }
 
 function pickup() {
@@ -547,9 +575,9 @@ function useCharge() {
   updateControls()
 }
 
-function restartSurvey(reason) {
+function restartSurvey(reason,keepRescue=false) {
   world.clearProgress()
-  resetMap(reason)
+  resetMap(reason,keepRescue)
   updateControls()
 }
 
@@ -601,6 +629,7 @@ async function prepare() {
     engine=new Engine(canvas,true,{alpha:true,stencil:true,premultipliedAlpha:true})
     world=new RoomWorld(engine,{solid:worldMode})
     creatures=new EncounterView(world.scene)
+    if(worldMode) rescue=new RoomRescue(world,audio,announce,completeRescue)
     helper=await WebXRExperienceHelper.CreateAsync(world.scene)
     if (!helper.camera || !helper.sessionManager) throw new Error('WebXR initialization failed')
     helper.camera.minZ=.03
@@ -639,6 +668,8 @@ async function enter(restore=false) {
     setup.hidden=true
     canvas.hidden=false
     world.clearProgress()
+    rescued=0
+    rescuedLabel.textContent=0
     resetMap()
     allowSave=!restore
     if(restore && saved) {
@@ -658,6 +689,11 @@ async function enter(restore=false) {
     engine.runRenderLoop(()=>{
       if (!active) return
       setPresentation(performance.now()/1000)
+      if(rescue?.root) {
+        const showRescue=immersive && room.durable && !cameraOnly && !recovery
+        rescue.root.setEnabled(showRescue)
+        rescueLabel.hidden=!showRescue || !rescue.progress()
+      }
       const orientationOnly=viewPose?.emulatedPosition && anchoredEye
       const rigs=helper.camera.rigCameras
       for(const [i,rig] of rigs.entries()) {

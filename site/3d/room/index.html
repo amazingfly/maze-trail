@@ -8,7 +8,7 @@
   <title>Room Expedition · Maze Trail</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./room.css?v=4">
+  <link rel="stylesheet" href="./room.css?v=5">
 </head>
 <body>
   <canvas id="ar-canvas" aria-hidden="true" hidden></canvas>
@@ -16,7 +16,7 @@
     <div class="start-copy">
       <a class="brand" href="../../">Maze Trail</a>
       <h1>Room<br><em>Expedition</em></h1>
-      <p>Look around to turn your room into a 3D jungle. Tap a dinosaur to fire your phaser.</p>
+      <p>Look around to turn your room into a 3D jungle. Find hatchlings and lead them through the rescue gate.</p>
       <div class="actions">
         <button class="primary" id="resume" type="button" hidden>Resume saved room</button>
         <button class="primary" id="begin" type="button" disabled>Start exploring</button>
@@ -35,6 +35,7 @@
         <strong id="scan-state">Exploring the mist</strong>
         <div class="inventory">
           <span class="ammo" aria-label="Crystal charges">◆ <b id="ammo-count">0</b></span>
+          <span class="rescued" aria-label="Hatchlings rescued">♡ <b id="rescued-count">0</b></span>
           <span class="tags" aria-label="Dinosaurs zapped">✦ <b id="tag-count">0</b></span>
         </div>
       </div>
@@ -48,6 +49,7 @@
     </div>
     <div class="crosshair" aria-hidden="true"></div>
     <div class="session-bottom">
+      <p id="rescue-objective" hidden></p>
       <p id="report" role="status"></p>
       <div class="session-actions">
         <button id="rescan" type="button">Rescan</button>
@@ -56,6 +58,6 @@
       </div>
     </div>
   </section>
-  <script type="module" src="./room-mode.mjs?v=11"></script>
+  <script type="module" src="./room-mode.mjs?v=12"></script>
 </body>
 </html>

@@ -24,6 +24,7 @@ with sync_playwright() as pw:
     page.locator("#begin:enabled").tap()
     page.locator("#ar-ui").wait_for()
     assert page.locator("#phaser").is_disabled()
+    assert page.locator("#rescue-objective").is_hidden()
     assert "depth-sensing" in page.evaluate("requestedFeatures")
     # Examine the rendered alpha over the left and right thirds of the view.
     page.evaluate("""() => {
@@ -119,11 +120,14 @@ with sync_playwright() as pw:
         assert page.evaluate("optionalFeatures.includes('anchors')")
         page.wait_for_function("mockRoom.anchorCount>0")
         page.wait_for_function("document.getElementById('ar-ui').dataset.world==='true'")
+        page.locator("#rescue-objective").wait_for()
+        assert page.locator("#rescued-count").inner_text()=="0"
         capture("mapped-world")
         assert page.evaluate("mockRoom.opaque")==1, "Mapped world left translucent pixels in the XR framebuffer"
         page.get_by_role("button",name="Camera",exact=True).tap()
         page.wait_for_function("(mockRoom.snapshot(),mockRoom.opaque===0)")
         assert page.locator("#phaser").is_disabled()
+        assert page.locator("#rescue-objective").is_hidden()
         page.get_by_role("button",name="Camera",exact=True).tap()
         page.wait_for_function("(mockRoom.snapshot(),mockRoom.opaque===1)")
         print("Opaque mapped world, automatic anchor and transparent camera toggle passed.",flush=True)

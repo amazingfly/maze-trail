@@ -16,6 +16,12 @@ The mapper looks for a continuous vertical surface supported by neighboring colu
 
 The phone's reliable tracked motion records local free space. A second traversal of the same cell, separated by at least 1.15 m of tracked movement, takes priority over contradictory depth evidence near that floor. Pose jumps and tracking gaps break the recorded segment. Verified free-space cells are saved with the room and transformed into the previous map when tracking recovery successfully merges two regions.
 
+## Hatchling rescues
+
+A hatchling, a large turquoise key, a gold rescue gate and berry patches appear on confirmed, connected floor in Mapped World. Approach the hatchling or tap it to have it follow you. Find the key to open the gate, then guide the hatchling through. It can sidetrack for berries, chew and then catch up. Rescue items pause when you switch to Camera or temporarily lose the verified area.
+
+Completing a rescue clears the previous round’s creatures, crystal charges and virtual wall blasts. The mapped room and walked routes remain available, and the next rescue uses a different species and item placement. The rescue count is for the current session.
+
 ## Pocket dinosaurs
 
 Look near a newly revealed patch of floor to find the first dinosaur. Feathered teal raptors burrow up through the floor, call, crouch and spring toward the shield. Gold-domed pachycephalosaurs break through a scanned wall or burrow up through the floor, then charge head-first. A contracting amber ring gives time to shoot. Only one dinosaur winds up at a time. A hit pulses the edge of the screen red. Exploration continues after a hit.
