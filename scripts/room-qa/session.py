@@ -132,10 +132,10 @@ with sync_playwright() as pw:
         page.wait_for_function("(mockRoom.snapshot(),mockRoom.opaque===1)")
         print("Opaque mapped world, automatic anchor and transparent camera toggle passed.",flush=True)
     # Keep the original crystal and wall controls covered in the same encounter.
-    for i in range(72):
+    for i in range(144):
         if int(page.locator("#ammo-count").inner_text()): break
-        page.evaluate("i=>mockRoom.aim(i*Math.PI/12,[-.47,-.66,-.34][Math.floor(i/24)])",i)
-        page.wait_for_timeout(80)
+        page.evaluate("i=>mockRoom.aim(i*Math.PI/18,[-.46,-.65,-.29,-.83][Math.floor(i/36)])",i)
+        page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
         if page.locator("#charge").is_enabled(): page.locator("#charge").evaluate("e=>e.click()")
     assert int(page.locator("#ammo-count").inner_text())>0, "Could not collect a crystal"
     for yaw,pitch in [(yaw,pitch) for pitch in [-.06,-.20,.13]
