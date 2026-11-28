@@ -134,8 +134,9 @@ with sync_playwright() as pw:
         page.wait_for_timeout(80)
         if page.locator("#charge").is_enabled(): page.locator("#charge").evaluate("e=>e.click()")
     assert int(page.locator("#ammo-count").inner_text())>0, "Could not collect a crystal"
-    for yaw in [.07,.18,-.22,.43,1.45,-1.18,2.9]:
-        page.evaluate("yaw=>mockRoom.aim(yaw,-.06,[.08,1.53,.05])",yaw)
+    for yaw,pitch in [(yaw,pitch) for pitch in [-.06,-.20,.13]
+                      for yaw in [.07,.18,-.22,.43,1.45,-1.18,2.9]]:
+        page.evaluate("([yaw,pitch])=>mockRoom.aim(yaw,pitch,[.08,1.53,.05])",[yaw,pitch])
         page.wait_for_timeout(260)
         if page.locator("#exterior").is_enabled(): break
     assert page.locator("#exterior").is_enabled(),page.locator("#ar-ui").inner_text()

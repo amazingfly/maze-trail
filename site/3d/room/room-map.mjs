@@ -297,7 +297,9 @@ export class RoomMap {
       if (distance<.68 || distance>4.8 || (nearest && distance>=nearest.distance)) continue
       const x=eye.x+direction.x*distance, y=eye.y+direction.y*distance, z=eye.z+direction.z*distance
       const u=x*tile.nz-z*tile.nx
-      if (Math.abs(u-(tile.u+.5)*TILE)<TILE*.53 && Math.abs(y-(tile.v+.5)*TILE)<TILE*.53) {
+      // A confirmed wall can have a seam between depth tiles. Snap within
+      // a fraction of a tile and verify the actual aimed point with live depth.
+      if (Math.abs(u-(tile.u+.5)*TILE)<TILE*.72 && Math.abs(y-(tile.v+.5)*TILE)<TILE*.72) {
         const sign=Math.sign(incidence)
         nearest={tile,u,x,y,z,distance,nx:sign*tile.nx,nz:sign*tile.nz}
       }
