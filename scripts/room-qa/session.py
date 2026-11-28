@@ -132,6 +132,30 @@ with sync_playwright() as pw:
     page.get_by_text("Meadow revealed",exact=True).wait_for(timeout=20000)
     capture("meadow-window")
     print("Crystal collection and meadow wall blast passed alongside encounters.",flush=True)
+    page.evaluate("mockRoom.aim(0,0);mockRoom.pause(true)")
+    page.wait_for_function("document.getElementById('ar-ui').dataset.tracking==='false'")
+    assert page.locator("#phaser").is_disabled()
+    page.wait_for_function("Math.max(...mistLevels())<90")
+    capture("orientation-forward")
+    page.evaluate("mockRoom.wander(4)")
+    page.wait_for_timeout(150)
+    capture("orientation-drift")
+    page.evaluate("mockRoom.aim(.66,-.37)")
+    page.wait_for_timeout(150)
+    capture("orientation-turned")
+    from PIL import Image, ImageChops
+    def view_difference(first, second):
+        a=Image.open(args.output/(first+".png")).convert("RGB").crop((50,150,340,620))
+        b=Image.open(args.output/(second+".png")).convert("RGB").crop((50,150,340,620))
+        return sum(count for i,count in enumerate(ImageChops.difference(a,b).histogram()) if i%256>24)
+    assert view_difference("orientation-forward","orientation-drift") < 290*470*.22
+    assert view_difference("orientation-drift","orientation-turned") > 290*470*.25
+    page.evaluate("mockRoom.noPose(true)")
+    page.wait_for_function("Math.min(...mistLevels())>150")
+    page.evaluate("mockRoom.noPose(false);mockRoom.wander(0);mockRoom.pause(false)")
+    page.locator("#phaser:enabled").wait_for()
+    assert page.locator("#tag-count").inner_text()=="1"
+    print("View rotated with an orientation-only pose while ignoring four meters of reported drift.",flush=True)
     page.evaluate("mockRoom.aim(0,0)")
     page.wait_for_timeout(250)
     page.evaluate("mockRoom.compensatedReset()")

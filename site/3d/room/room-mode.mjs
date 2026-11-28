@@ -1,6 +1,6 @@
 import { Engine } from '@babylonjs/core/Engines/engine.js'
 import { WebXRExperienceHelper } from '@babylonjs/core/XR/webXRExperienceHelper.js'
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js'
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { RoomMap, TILE, tileCenter, tileInAperture } from './room-map.mjs'
 import { RoomWorld } from './room-world.mjs'
 import { readRoom, writeRoom, cameraOrigin, roomOffset, matchesRoom } from './saved-room.mjs'
@@ -22,7 +22,7 @@ const audio=new JungleAudio()
 const maximumOpenings=6
 let engine, world, helper, output, manager, tracking=false, frameObserver, space, active=false
 let map, tiles, room, eye, look, wall, ammo, surveyed, lastScan, lastSurvey, mappedVersion, heightBand
-let lastDepth, lastPose, lastPoseAt, fire, previewMode, floorTiles, nextCrystal, domOverlay, verifiedWall
+let lastDepth, lastPose, lastPoseAt, viewPose, anchoredEye, fire, previewMode, floorTiles, nextCrystal, domOverlay, verifiedWall
 
 let saved=readRoom(), alignment=null, origin=null, saveVersion=0, saveAt=0, lastFusion=0
 let allowSave=true, recovery=null
@@ -110,6 +110,7 @@ function reconnect(frame,pose,depth,now) {
   allowSave=true
   saveVersion=-1
   mappedVersion=-1
+  anchoredEye=new Vector3(previousEye.x,previousEye.y,previousEye.z)
   lastPose=cameraOrigin(previousPose.transform)
   lastPoseAt=now
   world.clearProgress()
@@ -226,7 +227,7 @@ function resetMap(reason='') {
   tiles=[]
   floorTiles=[]
   room={floor:{count:0},roof:{count:0}}
-  eye=look=wall=null
+  eye=look=wall=viewPose=anchoredEye=null
   lastPose=null
   lastPoseAt=0
   fire=null
@@ -294,7 +295,8 @@ function scoreCrystal(p) {
 function status(now) {
   ar.dataset.tracking=String(tracking)
   let text='Exploring the mist'
-  if(!tracking) text='Finding your position…'
+  if(viewPose?.emulatedPosition && anchoredEye && tiles.length) text='Exploring'
+  else if(!tracking) text='Finding your position…'
   else if(!lastDepth || now-lastDepth>1.6) text='Finding nearby surfaces…'
   else if(room.durable) text='Room mapped'
   else if(tiles.length) text='Exploring'
@@ -305,19 +307,29 @@ function onFrame(frame) {
   const now=performance.now()/1000
   const pose=frame.getViewerPose(space)
   const wasTracking=tracking
-  tracking=!!pose && !pose.emulatedPosition && manager.session.visibilityState==='visible'
+  const previousView=viewPose
+  viewPose=manager.session.visibilityState==='visible'?pose:null
+  tracking=!!viewPose && !viewPose.emulatedPosition
   if (!tracking) {
     if(wasTracking) {
-      fog.reset()
-      world.scene.meshes.forEach(mesh=>mesh.visibility=0)
+      lastDepth=0
+      verifiedWall=null
     }
+    if(viewPose && anchoredEye && tiles.length) {
+      capturePose(viewPose)
+      eye=anchoredEye
+      fog.hold()
+    } else if(previousView) fog.reset()
     previousFrame=null
     fresh=false
     field.disabled=true
-    if (lastSurvey+.25<now) { lastSurvey=now; status(now); updateControls() }
+    if(wasTracking || !!previousView!==!!viewPose || now-lastSurvey>.25) {
+      lastSurvey=now
+      updateControls()
+      status(now)
+    }
     return
   }
-  if(!wasTracking) world.scene.meshes.forEach(mesh=>{if (mesh.visibility===0) mesh.visibility=1})
   if(checkAlignment(frame,pose,now)) return
   capturePose(pose)
   const view=pose.views[0]
@@ -335,6 +347,7 @@ function onFrame(frame) {
     recoverTracking()
     return
   }
+  anchoredEye=eye
   if(currentPose) {
     lastPose=currentPose
     lastPoseAt=now
@@ -373,7 +386,10 @@ function onFrame(frame) {
       }
     }
   }
-  if(moved && !currentDepth) fog.reset()
+  if(!currentDepth && (moved || now-lastDepth>1.6)) {
+    if(room.durable) fog.hold()
+    else if(moved) fog.reset()
+  }
   if (now-lastSurvey>.44) {
     lastSurvey=now
     if (map.changed!==mappedVersion) tiles=map.confirmed()
@@ -489,6 +505,7 @@ function onReset(event) {
   if(event.transform?.inverse && !alignment) {
     useSpace(space.getOffsetReferenceSpace(event.transform.inverse))
     lastPose=null
+    anchoredEye=null
     if(recovery) { recovery.candidates=null; recovery.index=0 }
     fog.reset()
     return
@@ -559,7 +576,22 @@ async function enter(restore=false) {
     frameObserver=manager.onXRFrameObservable.add(onFrame)
     engine.runRenderLoop(()=>{
       if (!active) return
-      world.tick(performance.now()/1000,tracking?eye:null,look)
+      const orientationOnly=viewPose?.emulatedPosition && anchoredEye
+      const rigs=helper.camera.rigCameras
+      for(const [i,rig] of rigs.entries()) {
+        rig.layerMask=viewPose && (tracking || orientationOnly)?helper.camera.layerMask:0
+        if(!orientationOnly) continue
+        // Retain each view’s XR rotation and eye offset around the last
+        // reliable position so the emulated position cannot slide the map.
+        const estimated=viewPose.transform.position
+        const renderTransform=viewPose.views[i]?.transform??viewPose.transform
+        const renderEye=renderTransform.position
+        Quaternion.FromRotationMatrixToRef(Matrix.FromArray(renderTransform.matrix),rig.rotationQuaternion)
+        rig.position.set(anchoredEye.x+renderEye.x-estimated.x,
+          anchoredEye.y+renderEye.y-estimated.y,anchoredEye.z+renderEye.z-estimated.z)
+        rig.getViewMatrix(true)
+      }
+      world.tick(performance.now()/1000,tracking||orientationOnly?eye:null,look)
       world.scene.render()
     })
   } catch (error) {

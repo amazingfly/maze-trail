@@ -17,7 +17,7 @@
    }
    return ref
  }
- let reference=referenceSpace(), trackedShift=0
+ let reference=referenceSpace(), trackedShift=0, emulatedShift=0, noPose=false
  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
  const unit=a=>{const l=Math.hypot(...a);return a.map(v=>v/l)}
@@ -30,8 +30,9 @@
    const forward=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)]
    const z=forward.map(v=>-v), x=unit(cross([0,1,0],z)), y=cross(z,x)
    function getViewerPose(ref) {
+     if(noPose) return null
      const qYaw=Math.PI+yaw-ref.yaw, cp=Math.cos(pitch/2), sp=Math.sin(pitch/2)
-     const p=rotate(pos.map((v,i)=>v-ref.position[i]+(i===0?trackedShift:0)),-ref.yaw)
+     const p=rotate(pos.map((v,i)=>v-ref.position[i]+(i===0?trackedShift+emulatedShift:0)),-ref.yaw)
      const [right,up,back]=[x,y,z].map(axis=>rotate(axis,-ref.yaw))
      const [rx,ry,rz]=right,[ux,uy,uz]=up,[bx,by,bz]=back
      const transform={matrix:Float32Array.of(...right,0,...up,0,...back,0,...p,1),
@@ -82,7 +83,7 @@
      const event=new Event('reset')
      event.transform={inverse:new XRRigidTransform({x:3.1,y:0,z:0},{x:0,y:0,z:0,w:1})}
      reference.dispatchEvent(event)
-   }, pause:v=>{tracking=!v}, depth:v=>{haveDepth=v}, width:v=>{depthWidth=v}, wallOnly:v=>{wallOnly=v}, reset:()=>reference.dispatchEvent(new Event('reset'))}
+   }, wander:v=>{emulatedShift=v}, noPose:v=>{noPose=v}, pause:v=>{tracking=!v}, depth:v=>{haveDepth=v}, width:v=>{depthWidth=v}, wallOnly:v=>{wallOnly=v}, reset:()=>reference.dispatchEvent(new Event('reset'))}
  window.XRWebGLLayer=class {
    constructor(_session,gl) {
      this.framebufferWidth=390;this.framebufferHeight=844

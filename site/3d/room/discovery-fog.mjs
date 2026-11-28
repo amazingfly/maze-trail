@@ -13,12 +13,22 @@ export class DiscoveryFog {
   }
 
   reset() {
+    this.holding=false
     this.pose=null
     this.confidence.fill(0)
     this.paint(0)
   }
 
+  hold() {
+    if(this.holding) return
+    this.holding=true
+    this.pose=null
+    this.confidence.fill(.63)
+    this.paint(0)
+  }
+
   observe(map,samples,pose,time) {
+    this.holding=false
     this.confidence.fill(0)
     for(const sample of samples) {
       const tile=map.tiles.get(sample.key)
