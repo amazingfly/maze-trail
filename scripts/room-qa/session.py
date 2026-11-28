@@ -132,7 +132,7 @@ with sync_playwright() as pw:
     page.get_by_text("Meadow revealed",exact=True).wait_for(timeout=20000)
     capture("meadow-window")
     print("Crystal collection and meadow wall blast passed alongside encounters.",flush=True)
-    page.evaluate("mockRoom.aim(0,-.48)")
+    page.evaluate("mockRoom.aim(0,0)")
     page.wait_for_timeout(250)
     page.evaluate("mockRoom.compensatedReset()")
     page.wait_for_timeout(350)
@@ -146,7 +146,8 @@ with sync_playwright() as pw:
     page.wait_for_function("mockRoom.snapshot()>3500")
     assert page.locator("#tag-count").inner_text()=="1","Tracker jump reset the score"
     capture("tracking-recovery")
-    page.evaluate("mockRoom.wallOnly(false)")
+    assert page.locator("#ar-ui").get_attribute("data-charges")=="false"
+    page.evaluate("mockRoom.wallOnly(false);mockRoom.aim(0,-.48)")
     page.wait_for_function("mockRoom.snapshot()>10000")
     page.evaluate("mockRoom.aim(0,0)")
     page.wait_for_function("document.querySelector('#ar-ui').dataset.charges==='true'")
