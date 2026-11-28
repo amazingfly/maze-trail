@@ -4,6 +4,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { RoomMap, TILE, tileCenter, tileInAperture } from './room-map.mjs'
 import { RoomWorld } from './room-world.mjs'
 import { readRoom, writeRoom, cameraOrigin, roomOffset, matchesRoom } from './saved-room.mjs'
+import { mergeRecoveredTiles, recoveryTransform } from './map-recovery.mjs'
 import { DiscoveryFog } from './discovery-fog.mjs'
 import { depthFrame } from './depth.mjs'
 import { Encounters, autoAim } from './encounters.mjs'
@@ -21,10 +22,10 @@ const audio=new JungleAudio()
 const maximumOpenings=6
 let engine, world, helper, output, manager, tracking=false, frameObserver, space, active=false
 let map, tiles, room, eye, look, wall, ammo, surveyed, lastScan, lastSurvey, mappedVersion, heightBand
-let lastDepth, trace, fire, previewMode, floorTiles, nextCrystal, domOverlay, verifiedWall
+let lastDepth, lastPose, lastPoseAt, fire, previewMode, floorTiles, nextCrystal, domOverlay, verifiedWall
 
 let saved=readRoom(), alignment=null, origin=null, saveVersion=0, saveAt=0, lastFusion=0
-let allowSave=true
+let allowSave=true, recovery=null
 
 function saveMap() {
   if(!allowSave || !origin || map.changed===saveVersion) return
@@ -39,6 +40,90 @@ function startButtons() {
   resume.hidden=!saved
   resume.disabled=false
   begin.textContent=saved?'Start a new map':'Start exploring'
+}
+
+function useSpace(next) {
+  space.removeEventListener('reset',onReset)
+  space=next
+  manager.referenceSpace=space
+  space.addEventListener('reset',onReset)
+}
+
+function recoverTracking() {
+  if(!lastPose || !map.changed) return
+  saveMap()
+  if(!recovery || map.tiles.size>recovery.map.tiles.size) {
+    recovery={map,origin,portals:world.portals.map(p=>({
+      x:p.x,z:p.z,nx:p.nx,nz:p.nz,top:p.top,bottom:p.bottom,width:p.width,
+      floorY:p.floorY,key:p.key,kind:p.kind
+    })), reference:lastPose, candidates:null, nextCheck:0, index:0}
+  } else {
+    recovery.candidates=null
+  }
+  const charges=ammo+Number(!!fire), score=encounter.score
+  restartSurvey('')
+  ammo=charges
+  encounter.score=score
+  tally.textContent=score
+  allowSave=false
+}
+
+// The temporary map builds normally while we check the previous map at a
+// lower rate. Try the original coordinates as well as the last known pose.
+function reconnect(frame,pose,depth,now) {
+  const parked=recovery
+  const current=cameraOrigin(pose.transform)
+  if(!parked || now<parked.nextCheck || !current) return false
+  parked.nextCheck=now+.45
+  if(!parked.candidates) {
+    parked.candidates=[{space,matches:0}]
+    if(typeof XRRigidTransform==='function') {
+      const offset=roomOffset(current,parked.reference)
+      for(const [dx,dz] of [[0,0],[.26,0],[-.26,0],[0,.26],[0,-.26]]) {
+        const position={...offset.position,x:offset.position.x+dx,z:offset.position.z+dz}
+        parked.candidates.push({space:space.getOffsetReferenceSpace(
+          new XRRigidTransform(position,offset.orientation)),matches:0})
+      }
+    }
+  }
+  const candidate=parked.candidates[parked.index%parked.candidates.length]
+  const previousPose=frame.getViewerPose(candidate.space)
+  const previousView=previousPose?.views[0]
+  if(!previousView || previousPose.emulatedPosition) {
+    parked.index++
+    return false
+  }
+  const scan=depthFrame(previousView,depth)
+  const previousEye=previousPose.transform.position
+  if(!matchesRoom(parked.map,previousEye,scan.samples)) {
+    candidate.matches=0
+    parked.index++
+    return false
+  }
+  if(++candidate.matches<3) return false
+
+  mergeRecoveredTiles(parked.map,map,recoveryTransform(pose.views[0],previousView),previousEye)
+  useSpace(candidate.space)
+  map=parked.map
+  origin=parked.origin
+  recovery=null
+  allowSave=true
+  saveVersion=-1
+  mappedVersion=-1
+  lastPose=cameraOrigin(previousPose.transform)
+  lastPoseAt=now
+  world.clearProgress()
+  creatures.clear()
+  encounter.actors=[]
+  for(const portal of parked.portals) if(map.tiles.has(portal.key)) world.addPortal(portal)
+  if(fire) {ammo++;fire=null}
+  wall=null
+  verifiedWall=null
+  fresh=false
+  fog.observe(map,scan.samples,previousPose,now)
+  lastSurvey=0
+  updateControls()
+  return true
 }
 
 function checkAlignment(frame,pose,now) {
@@ -60,10 +145,7 @@ function checkAlignment(frame,pose,now) {
       else alignment.matches=0
     }
     if(alignment.matches>=3) {
-      space.removeEventListener('reset',onReset)
-      space=alignment.space
-      manager.referenceSpace=space
-      space.addEventListener('reset',onReset)
+      useSpace(alignment.space)
       map=alignment.map
       origin=alignment.saved.origin
       saveVersion=map.changed
@@ -145,7 +227,8 @@ function resetMap(reason='') {
   floorTiles=[]
   room={floor:{count:0},roof:{count:0}}
   eye=look=wall=null
-  trace=null
+  lastPose=null
+  lastPoseAt=0
   fire=null
   surveyed=false
   previewMode=false
@@ -245,13 +328,17 @@ function onFrame(frame) {
     const p=Vector3.TransformCoordinates(new Vector3(a.x,a.y+.27,a.z),clip)
     a.inFrame=p.z>0 && p.z<1 && Math.abs(p.x)<1 && Math.abs(p.y)<1
   }
-  if (trace && Vector3.DistanceSquared(trace,eye)>2.25) {
-    saveMap()
-    allowSave=false
-    restartSurvey('Position changed. Nearby surfaces will reappear as you explore.')
+  const currentPose=cameraOrigin(pose.transform)
+  if(map.changed && lastPose && currentPose &&
+    Math.hypot(lastPose.x-currentPose.x,lastPose.y-currentPose.y,lastPose.z-currentPose.z)>
+      Math.max(1.5,Math.min(2.4,(now-lastPoseAt)*3))) {
+    recoverTracking()
     return
   }
-  trace=eye.clone()
+  if(currentPose) {
+    lastPose=currentPose
+    lastPoseAt=now
+  }
   let currentDepth=null
   const moved=fog.outdated(pose,now)
   if (now-lastScan>.13 || (moved && now-lastScan>.065)) {
@@ -261,6 +348,7 @@ function onFrame(frame) {
     let depth
     try { depth=frame.getDepthInformation(view) } catch {}
     if (depth) {
+      if(recovery && reconnect(frame,pose,depth,now)) return
       const scan=depthFrame(view,depth)
       if (scan.samples.length>20) {
         origin??=cameraOrigin(pose.transform)
@@ -381,6 +469,7 @@ async function exit() {
 
 function cleanup() {
   saveMap()
+  recovery=null
   active=false
   manager?.onXRFrameObservable.remove(frameObserver)
   space?.removeEventListener('reset',onReset)
@@ -396,10 +485,15 @@ function cleanup() {
   message.textContent=saved?'To resume, start from the same spot and face the same direction as last time.':'Start another expedition.'
 }
 
-function onReset() {
-  saveMap()
-  allowSave=false
-  restartSurvey('Position tracking reset. Look around to rediscover your surroundings.')
+function onReset(event) {
+  if(event.transform?.inverse && !alignment) {
+    useSpace(space.getOffsetReferenceSpace(event.transform.inverse))
+    lastPose=null
+    if(recovery) { recovery.candidates=null; recovery.index=0 }
+    fog.reset()
+    return
+  }
+  recoverTracking()
 }
 
 async function prepare() {
@@ -455,7 +549,7 @@ async function enter(restore=false) {
     allowSave=!restore
     if(restore && saved) {
       const previous=new RoomMap()
-      previous.restore(saved.tiles,saved.origin)
+      previous.restore(saved.tiles)
       alignment={saved,map:previous,space:null,matches:0,started:performance.now()/1000}
       state.textContent='Finding your saved room'
       announce('Start from the same spot and face the same way. Hold the phone steady, then look around slowly.')
@@ -486,7 +580,7 @@ exterior.addEventListener('click',()=>{
   updateControls()
 })
 id('end-room').addEventListener('click',exit)
-id('rescan').addEventListener('click',()=>{allowSave=true;restartSurvey('Starting fresh in the mist.')})
+id('rescan').addEventListener('click',()=>{recovery=null;allowSave=true;restartSurvey('Starting fresh in the mist.')})
 ar.addEventListener('beforexrselect',event=>{ if (event.target.closest?.('button')) event.preventDefault() })
 window.addEventListener('pagehide',()=>{if(active) saveMap();exit()})
 prepare()

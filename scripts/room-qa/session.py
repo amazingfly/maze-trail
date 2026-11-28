@@ -132,6 +132,26 @@ with sync_playwright() as pw:
     page.get_by_text("Meadow revealed",exact=True).wait_for(timeout=20000)
     capture("meadow-window")
     print("Crystal collection and meadow wall blast passed alongside encounters.",flush=True)
+    page.evaluate("mockRoom.aim(0,-.48)")
+    page.wait_for_timeout(250)
+    page.evaluate("mockRoom.compensatedReset()")
+    page.wait_for_timeout(350)
+    assert page.locator("#ar-ui").get_attribute("data-charges")=="true"
+    assert page.locator("#tag-count").inner_text()=="1"
+    page.evaluate("mockRoom.pause(true)")
+    page.wait_for_function("document.querySelector('#phaser').disabled")
+    page.evaluate("mockRoom.jump();mockRoom.wallOnly(true);mockRoom.pause(false)")
+    page.locator("#phaser:enabled").wait_for()
+    page.wait_for_function("document.getElementById('ar-ui').dataset.charges==='false'")
+    page.wait_for_function("mockRoom.snapshot()>3500")
+    assert page.locator("#tag-count").inner_text()=="1","Tracker jump reset the score"
+    capture("tracking-recovery")
+    page.evaluate("mockRoom.wallOnly(false)")
+    page.wait_for_function("mockRoom.snapshot()>10000")
+    page.evaluate("mockRoom.aim(0,0)")
+    page.wait_for_function("document.querySelector('#ar-ui').dataset.charges==='true'")
+    capture("reconnected-room")
+    print("Tracker jump resumed on a temporary map and reconnected after depth overlap.",flush=True)
     page.get_by_role("button",name="Mute sounds",exact=True).tap()
     assert page.locator("#sound").get_attribute("aria-pressed")=="true"
     page.set_viewport_size({"width":320,"height":660})

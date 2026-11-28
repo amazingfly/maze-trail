@@ -35,7 +35,6 @@ export function tileCenter(tile) {
 
 export class RoomMap {
   tiles = new Map()
-  firstEye = null
   changed = 0
   scan = 0
   room = null
@@ -45,8 +44,7 @@ export class RoomMap {
     return this.confirmed().map(({kind,key,u,v,nx,nz,plane})=>({kind,key,u,v,nx,nz,plane}))
   }
 
-  restore(tiles,origin) {
-    this.firstEye=copy(origin)
+  restore(tiles) {
     for(const tile of tiles) this.tiles.set(tile.key,{...tile,confirmed:true,seen:9,misses:0,last:0})
     this.changed++
   }
@@ -69,13 +67,20 @@ export class RoomMap {
     return exact
   }
 
+  adoptSurface(sample,eye) {
+    if(this.tiles.size>=MAX_TILES || this.sampleTile(sample,eye)?.confirmed) return
+    const surface=surfaceSample(sample.point,sample.normal,eye)
+    if(!surface) return
+    this.tiles.set(surface.key,{...surface,confirmed:true,seen:9,misses:0,last:this.scan})
+    this.changed++
+  }
+
   integrate(eye, samples, measure) {
-    this.firstEye ??= copy(eye)
     this.scan++
     const hits = new Map()
     for (const sample of samples) {
       const {point,normal}=sample
-      if (distance(point,this.firstEye)>RADIUS) continue
+      if (distance(point,eye)>RADIUS) continue
       const surface = surfaceSample(point,normal,eye)
       if (!surface) continue
       const known=this.sampleTile(sample,eye,surface)
@@ -85,6 +90,21 @@ export class RoomMap {
         hit.sum += surface.plane
         hit.count++
       } else hits.set(key,{surface,sum:surface.plane,count:1})
+    }
+    if(this.tiles.size+hits.size>MAX_TILES) {
+      let newTiles=0
+      for(const key of hits.keys()) if(!this.tiles.has(key)) newTiles++
+      const overflow=this.tiles.size+newTiles-MAX_TILES
+      const distant=[]
+      for(const [key,tile] of this.tiles) {
+        const range=distance(eye,tileCenter(tile))
+        if(overflow>0 && !hits.has(key) && range>8) distant.push({key,tile,range})
+      }
+      distant.sort((a,b)=>b.range-a.range)
+      for(const {key,tile} of distant.slice(0,Math.min(512,Math.max(0,overflow)))) {
+        this.tiles.delete(key)
+        if(tile.confirmed) this.changed++
+      }
     }
     for (const [key,{surface,sum,count}] of hits) {
       let tile = this.tiles.get(key)
