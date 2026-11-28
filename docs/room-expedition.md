@@ -1,8 +1,14 @@
 # Room Expedition
 
-Room Expedition uses an Android browser's WebXR immersive AR session. On supported Android devices, Chrome gets six-degree-of-freedom tracking and camera passthrough from ARCore. The session requires CPU depth and a DOM overlay. A phone that reports immersive AR opens Room Expedition from the main 3D link. The room page has a maze fallback, and printed page links open their original maze.
+Room Expedition uses an Android browser's WebXR immersive AR session. On supported Android devices, Chrome gets six-degree-of-freedom tracking and camera passthrough from ARCore. The session requires CPU depth and a DOM overlay. A phone that reports immersive AR opens Mapped World from the main 3D link. Camera Expedition is available from the Room Expedition landing page. The room page has a maze fallback, and printed page links open their original maze.
 
 Tap **Start exploring** in a lit room. You enter the mist immediately. As you look around, grass, stone and sky appear wherever the phone recognizes floor, walls and ceiling. The phaser fires as soon as tracking and depth are available. Completing an enclosure reveals black crystals. Look at a black crystal and press **Collect crystal**, or approach it on a clear floor. Aim at a scanned wall and tap **Blast wall**. If the far side has been surveyed, the window shows its reconstructed surfaces from the current viewing position. An unscanned far side stays misty until it is scanned via a real doorway. Select **Meadow view** before blasting an exterior wall to reveal the outdoor herd. The browser cannot identify the far side of a previously unseen wall from its depth image. The blast, opening and rubble are game graphics over the actual wall.
+
+## Mapped World
+
+The camera shows uncharted space through the mist. Confirmed surfaces become opaque meshes with the 3D maze’s rock, hedge, trail and sky assets. Once the mapper validates a local enclosure and finds floor near the player, the whole view switches to the 3D scene and an open sky. Turning in a mapped room reuses the built scene while depth checks continue in the background. Losing local enclosure evidence or walking into uncharted space brings the discovery view back. Tap **Camera** at any time for a clear view of the physical room.
+
+On browsers that grant optional WebXR anchors, the game automatically places up to three on verified floor patches. If tracking jumps, these anchors supply alignment candidates. The previous map still needs repeated depth matches before it reconnects. Saved maps use the existing geometry alignment across browser sessions.
 
 ## Pocket dinosaurs
 

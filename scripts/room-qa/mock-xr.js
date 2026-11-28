@@ -5,7 +5,7 @@
  const aspect=390/844, f=1/Math.tan(.69), projection=new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,-1.0025,-1,0,0,-.06,0])
  let forced=null, openDoor=false, session, tracking=true, haveDepth=true, depthWidth=1,wallOnly=false
  window.XRRigidTransform=class {
-   constructor(position,orientation) {this.position=position;this.orientation=orientation}
+   constructor(position,orientation={x:0,y:0,z:0,w:1}) {this.position=position;this.orientation=orientation}
  }
  const rotate=([x,y,z],yaw)=>[Math.cos(yaw)*x+Math.sin(yaw)*z,y,-Math.sin(yaw)*x+Math.cos(yaw)*z]
  function referenceSpace(position=[0,0,0],yaw=0) {
@@ -42,6 +42,17 @@
      return {transform,views:[{eye:'none',projectionMatrix:projection,transform}],emulatedPosition:!tracking}
    }
    return {session,getViewerPose,
+    createAnchor:async (transform,ref)=>{
+      const p=transform.position, offset=rotate([p.x,p.y,p.z],ref.yaw)
+      const anchorSpace={position:ref.position.map((v,i)=>v+offset[i]),yaw:ref.yaw}
+      window.mockRoom.anchorCount++
+      return {anchorSpace,delete(){}}
+    },
+    getPose:(anchor,ref)=>{
+      const p=rotate(anchor.position.map((v,i)=>v-ref.position[i]+(i===0?trackedShift:0)),-ref.yaw)
+      const a=anchor.yaw-ref.yaw,c=Math.cos(a),s=Math.sin(a)
+      return {transform:{position:{x:p[0],y:p[1],z:p[2]},matrix:[c,0,-s,0,0,1,0,0,s,0,c,0,...p,1]}}
+    },
     getDepthInformation:()=>!haveDepth?null:({getDepthInMeters(u,v) {
       if(u>depthWidth || (wallOnly && Math.abs(v-.5)>.19)) return 0
       const rx=(u*2-1)*aspect/f, ry=(1-v*2)/f
@@ -74,10 +85,11 @@
    isSessionSupported:async mode=>mode==='immersive-ar',
    requestSession:async (mode,options)=>{
      window.requestedFeatures=options.requiredFeatures
+     window.optionalFeatures=options.optionalFeatures
      return session=new FakeSession()
    }
  }})
- window.mockRoom={aim:(yaw,pitch=0,pos=[0,1.55,0])=>{forced={yaw,pitch,pos}}, open:()=>{openDoor=true}, scan:()=>{forced=null},
+ window.mockRoom={anchorCount:0,aim:(yaw,pitch=0,pos=[0,1.55,0])=>{forced={yaw,pitch,pos}}, open:()=>{openDoor=true}, scan:()=>{forced=null},
    origin:()=>{reference=referenceSpace([1.6,.24,-.72],.64)}, jump:()=>{trackedShift+=3.1}, compensatedReset:()=>{
      trackedShift+=3.1
      const event=new Event('reset')
@@ -119,6 +131,7 @@
          for(let x=3;x<w*4;x+=4) if(row[x]>10) colored++
        }
        ctx.putImageData(img,0,0)
+       window.mockRoom.opaque=pixels.filter((value,i)=>i%4===3 && value===255).length/(w*h)
        return colored
      }
      gl.bindFramebuffer(gl.FRAMEBUFFER,null)

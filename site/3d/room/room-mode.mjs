@@ -20,6 +20,62 @@ const action=id('charge'), exterior=id('exterior'), report=id('report')
 const fog=new DiscoveryFog(id('discovery-fog'))
 const audio=new JungleAudio()
 const maximumOpenings=6
+const worldMode=new URLSearchParams(location.search).get('view')!=='camera'
+const cameraButton=id('camera-view')
+let cameraOnly=false, immersive=false, mappedAt=0
+let anchors=[], anchorRequest=0, anchorGeneration=0
+
+function clearAnchors() {
+  anchorGeneration++
+  anchorRequest=0
+  for(const pin of anchors) pin.anchor.delete()
+  anchors=[]
+}
+
+function plantAnchor(frame,now) {
+  if(!worldMode || recovery || !tracking || !room.durable || anchors.length>=3 || now<anchorRequest ||
+    typeof frame.createAnchor!=='function' || typeof XRRigidTransform!=='function') return
+  anchorRequest=now+5
+  const floor=room.floor.tiles.map(tileCenter).filter(p=>Math.hypot(p.x-eye.x,p.z-eye.z)<2.5 &&
+    anchors.every(pin=>Math.hypot(p.x-pin.x,p.z-pin.z)>2))
+  floor.sort((a,b)=>Vector3.DistanceSquared(new Vector3(a.x,a.y,a.z),eye)-
+    Vector3.DistanceSquared(new Vector3(b.x,b.y,b.z),eye))
+  const point=floor[0]
+  if(!point) return
+  const generation=anchorGeneration
+  let request
+  try { request=frame.createAnchor(new XRRigidTransform(point),space) } catch { return }
+  request.then(anchor=>{
+    if(active && generation===anchorGeneration && !recovery) anchors.push({...point,yaw:0,anchor})
+    else anchor.delete()
+  }).catch(()=>{})
+}
+
+function setPresentation(now) {
+  if(tracking && room.durable) mappedAt=now
+  const inKnownArea=eye && room.cells?.has(Math.floor(eye.x/TILE)+':'+Math.floor(eye.z/TILE)) &&
+    floorTiles.some(tile=>Math.hypot((tile.u+.5)*TILE-eye.x,(tile.v+.5)*TILE-eye.z)<.75)
+  const next=!!(worldMode && !cameraOnly && viewPose && inKnownArea &&
+    (room.durable || now-mappedAt<1.2) && (tracking || anchoredEye))
+  if(next===immersive) return
+  immersive=next
+  ar.dataset.world=String(next)
+  world.setImmersive(next)
+}
+cameraButton.hidden=!worldMode
+if(!worldMode) {
+  const link=id('alternate-view')
+  link.href='?view=world'
+  link.textContent='Mapped world'
+  setup.querySelector('.start-copy p').textContent='Reveal the room through the mist and zap tiny dinosaurs.'
+}
+cameraButton.addEventListener('click',()=>{
+  cameraOnly=!cameraOnly
+  cameraButton.setAttribute('aria-pressed',String(cameraOnly))
+  ar.dataset.camera=String(cameraOnly)
+  setPresentation(performance.now()/1000)
+  updateControls()
+})
 let engine, world, helper, output, manager, tracking=false, frameObserver, space, active=false
 let map, tiles, room, eye, look, wall, ammo, surveyed, lastScan, lastSurvey, mappedVersion, heightBand
 let lastDepth, lastPose, lastPoseAt, viewPose, anchoredEye, fire, previewMode, floorTiles, nextCrystal, domOverlay, verifiedWall
@@ -77,6 +133,15 @@ function reconnect(frame,pose,depth,now) {
   parked.nextCheck=now+.45
   if(!parked.candidates) {
     parked.candidates=[{space,matches:0}]
+    for(const pin of anchors) {
+      let observed
+      try { observed=frame.getPose(pin.anchor.anchorSpace,space) } catch {}
+      const currentAnchor=observed && !observed.emulatedPosition && cameraOrigin(observed.transform)
+      if(!currentAnchor) continue
+      const offset=roomOffset(currentAnchor,pin)
+      parked.candidates.unshift({space:space.getOffsetReferenceSpace(
+        new XRRigidTransform(offset.position,offset.orientation)),matches:0})
+    }
     if(typeof XRRigidTransform==='function') {
       const offset=roomOffset(current,parked.reference)
       for(const [dx,dz] of [[0,0],[.26,0],[-.26,0],[0,.26],[0,-.26]]) {
@@ -200,7 +265,7 @@ function onEncounter(type,actor,direction) {
   }
 }
 function firePhaser(event) {
-  if(!active || !tracking || !fresh || !eye) return
+  if(!active || cameraOnly || !tracking || !fresh || !eye) return
   let dir=look
   if(event?.detail && inverseProjection && cameraWorld) {
     const rect=field.getBoundingClientRect()
@@ -211,6 +276,10 @@ function firePhaser(event) {
   encounter.shoot(eye,dir,performance.now()/1000)
 }
 function resetMap(reason='') {
+  immersive=false
+  mappedAt=0
+  ar.dataset.world='false'
+  world?.setImmersive(false)
   origin=null
   lastFusion=saveAt=saveVersion=0
   alignment=null
@@ -250,12 +319,12 @@ function announce(text) {
 }
 
 function updateControls() {
-  field.disabled=!tracking || !fresh
+  field.disabled=cameraOnly || !tracking || !fresh
   ar.dataset.armed=String(encounter.enabled || surveyed)
   ar.dataset.charges=String(surveyed)
   ar.dataset.lock=String(!field.disabled && encounter.enabled && !!autoAim(encounter.actors,eye,look))
-  const locked=!tracking || !fresh || !wall || !surveyed || fire || world.portals.length>=maximumOpenings
-  const collectable=tracking && fresh && surveyed && !fire && world.crystalIndex(eye,look,true)>=0
+  const locked=cameraOnly || !tracking || !fresh || !wall || !surveyed || fire || world.portals.length>=maximumOpenings
+  const collectable=!cameraOnly && tracking && fresh && surveyed && !fire && world.crystalIndex(eye,look,true)>=0
   action.disabled=!(collectable || (ammo && !locked))
   const label=fire ? 'Fusing…' : collectable || !ammo ? 'Collect crystal' : 'Blast wall'
   if(action.textContent!==label) action.textContent=label
@@ -372,7 +441,7 @@ function onFrame(frame) {
           map.integrate(eye,scan.samples,scan.measure)
           lastFusion=now
         }
-        fog.observe(map,scan.samples,pose,now)
+        if(!immersive) fog.observe(map,scan.samples,pose,now)
         lastDepth=now
         currentDepth=scan
         for(const a of encounter.actors) {
@@ -405,7 +474,7 @@ function onFrame(frame) {
       if (!map.tiles.has(portal.key)) { world.removePortal(portal); portalChanged=true }
       else if (portal.kind==='unknown' && map.farSide(portal,portal.floorY,tiles)) { portal.kind='interior'; portalChanged=true }
     }
-    const measuredBand=[room.floor.y,room.roof.y].map(y=>Math.round(y*10)).join(':')
+    const measuredBand=[room.floor.y,room.roof.y].map(y=>Math.round(y*10)).join(':')+':'+room.sealed
     if (map.changed!==mappedVersion || measuredBand!==heightBand || portalChanged) {
       world.rebuild(tiles,room)
       mappedVersion=map.changed
@@ -421,8 +490,9 @@ function onFrame(frame) {
   fresh=lastDepth>0 && now-lastDepth<1.6
   const dt=previousFrame===null?0:Math.min(.10,now-previousFrame)
   previousFrame=now
-  if(fresh) encounter.step(dt,eye,look)
-  creatures.draw(encounter.actors,fresh?dt:0,encounter.time,fresh,fresh && encounter.enabled)
+  const playing=fresh && !cameraOnly
+  if(playing) encounter.step(dt,eye,look)
+  creatures.draw(encounter.actors,playing?dt:0,encounter.time,playing,playing && encounter.enabled)
   wall=surveyed && fresh ? map.wallTarget(eye,look,tiles) : null
   if (wall && world.portals.some(p=>tileInAperture(wall.tile,p))) wall=null
   if (currentDepth) {
@@ -445,7 +515,8 @@ function onFrame(frame) {
       announce('That surface moved. Charge returned.')
     }
   }
-  if (surveyed && world.collect(eye,look)) pickup()
+  if (!cameraOnly && fresh && surveyed && world.collect(eye,look)) pickup()
+  if(fresh) plantAnchor(frame,now)
   updateControls()
 }
 
@@ -456,7 +527,7 @@ function pickup() {
 }
 
 function useCharge() {
-  if (!tracking || !fresh || !surveyed || !eye || fire) return
+  if (cameraOnly || !tracking || !fresh || !surveyed || !eye || fire) return
   if (world.collect(eye,look,true)) { pickup();return }
   if (!ammo || !wall || world.portals.length>=maximumOpenings ||
     !room.floor.count || !room.roof.count) return
@@ -485,6 +556,7 @@ async function exit() {
 
 function cleanup() {
   saveMap()
+  clearAnchors()
   recovery=null
   active=false
   manager?.onXRFrameObservable.remove(frameObserver)
@@ -523,7 +595,7 @@ async function prepare() {
   }
   try {
     engine=new Engine(canvas,true,{alpha:true,stencil:true,premultipliedAlpha:true})
-    world=new RoomWorld(engine)
+    world=new RoomWorld(engine,{solid:worldMode})
     creatures=new EncounterView(world.scene)
     helper=await WebXRExperienceHelper.CreateAsync(world.scene)
     if (!helper.camera || !helper.sessionManager) throw new Error('WebXR initialization failed')
@@ -549,6 +621,7 @@ async function enter(restore=false) {
   try {
     manager=await helper.enterXRAsync('immersive-ar','local',output,{
       requiredFeatures:['depth-sensing','dom-overlay'],
+      optionalFeatures:worldMode?['anchors']:[],
       domOverlay:{root:ar},
       depthSensing:{usagePreference:['cpu-optimized'],dataFormatPreference:['float32','luminance-alpha','unsigned-short']}
     })
@@ -571,15 +644,19 @@ async function enter(restore=false) {
       state.textContent='Finding your saved room'
       announce('Start from the same spot and face the same way. Hold the phone steady, then look around slowly.')
     } else announce('Look around. The world appears through the mist as you explore.')
+    cameraOnly=false
+    cameraButton.setAttribute('aria-pressed','false')
+    ar.dataset.camera='false'
     setSound()
     world.scene.autoClear=true
     frameObserver=manager.onXRFrameObservable.add(onFrame)
     engine.runRenderLoop(()=>{
       if (!active) return
+      setPresentation(performance.now()/1000)
       const orientationOnly=viewPose?.emulatedPosition && anchoredEye
       const rigs=helper.camera.rigCameras
       for(const [i,rig] of rigs.entries()) {
-        rig.layerMask=viewPose && (tracking || orientationOnly)?helper.camera.layerMask:0
+        rig.layerMask=!cameraOnly && viewPose && (tracking || orientationOnly)?helper.camera.layerMask:0
         if(!orientationOnly) continue
         // Retain each view’s XR rotation and eye offset around the last
         // reliable position so the emulated position cannot slide the map.
@@ -591,7 +668,7 @@ async function enter(restore=false) {
           anchoredEye.y+renderEye.y-estimated.y,anchoredEye.z+renderEye.z-estimated.z)
         rig.getViewMatrix(true)
       }
-      world.tick(performance.now()/1000,tracking||orientationOnly?eye:null,look)
+      world.tick(performance.now()/1000,!cameraOnly && (tracking || orientationOnly)?eye:null,look)
       world.scene.render()
     })
   } catch (error) {
@@ -612,7 +689,7 @@ exterior.addEventListener('click',()=>{
   updateControls()
 })
 id('end-room').addEventListener('click',exit)
-id('rescan').addEventListener('click',()=>{recovery=null;allowSave=true;restartSurvey('Starting fresh in the mist.')})
+id('rescan').addEventListener('click',()=>{clearAnchors();recovery=null;allowSave=true;restartSurvey('Starting fresh in the mist.')})
 ar.addEventListener('beforexrselect',event=>{ if (event.target.closest?.('button')) event.preventDefault() })
 window.addEventListener('pagehide',()=>{if(active) saveMap();exit()})
 prepare()

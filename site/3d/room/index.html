@@ -8,7 +8,7 @@
   <title>Room Expedition · Maze Trail</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./room.css?v=3">
+  <link rel="stylesheet" href="./room.css?v=4">
 </head>
 <body>
   <canvas id="ar-canvas" aria-hidden="true" hidden></canvas>
@@ -16,10 +16,11 @@
     <div class="start-copy">
       <a class="brand" href="../../">Maze Trail</a>
       <h1>Room<br><em>Expedition</em></h1>
-      <p>Explore the mist. Watch grass, stone walls and tiny dinosaurs appear around you. Tap a dinosaur to fire your phaser.</p>
+      <p>Look around to turn your room into a 3D jungle. Tap a dinosaur to fire your phaser.</p>
       <div class="actions">
         <button class="primary" id="resume" type="button" hidden>Resume saved room</button>
         <button class="primary" id="begin" type="button" disabled>Start exploring</button>
+        <a class="button" id="alternate-view" href="?view=camera">Camera expedition</a>
         <a class="button" href="../?mode=maze">Play the maze</a>
       </div>
       <p id="room-message" role="status">Checking camera tracking support…</p>
@@ -37,6 +38,7 @@
           <span class="tags" aria-label="Dinosaurs zapped">✦ <b id="tag-count">0</b></span>
         </div>
       </div>
+      <button id="camera-view" type="button" aria-pressed="false">Camera</button>
       <button id="sound" type="button" aria-label="Mute sounds" aria-pressed="false">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
           <path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8q4 4 0 8m3-11q6 7 0 14"/><path class="muted" d="m16 9 6 6m0-6-6 6"/>
@@ -54,6 +56,6 @@
       </div>
     </div>
   </section>
-  <script type="module" src="./room-mode.mjs?v=8"></script>
+  <script type="module" src="./room-mode.mjs?v=9"></script>
 </body>
 </html>

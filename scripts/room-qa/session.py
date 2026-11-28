@@ -115,6 +115,18 @@ with sync_playwright() as pw:
     page.locator("#phaser:enabled").wait_for()
     page.evaluate("mockRoom.scan()")
     page.get_by_text("Room mapped",exact=True).wait_for(timeout=95000)
+    if "view=camera" not in args.url:
+        assert page.evaluate("optionalFeatures.includes('anchors')")
+        page.wait_for_function("mockRoom.anchorCount>0")
+        page.wait_for_function("document.getElementById('ar-ui').dataset.world==='true'")
+        capture("mapped-world")
+        assert page.evaluate("mockRoom.opaque")==1, "Mapped world left translucent pixels in the XR framebuffer"
+        page.get_by_role("button",name="Camera",exact=True).tap()
+        page.wait_for_function("(mockRoom.snapshot(),mockRoom.opaque===0)")
+        assert page.locator("#phaser").is_disabled()
+        page.get_by_role("button",name="Camera",exact=True).tap()
+        page.wait_for_function("(mockRoom.snapshot(),mockRoom.opaque===1)")
+        print("Opaque mapped world, automatic anchor and transparent camera toggle passed.",flush=True)
     # Keep the original crystal and wall controls covered in the same encounter.
     for i in range(72):
         if int(page.locator("#ammo-count").inner_text()): break
@@ -132,7 +144,7 @@ with sync_playwright() as pw:
     page.get_by_text("Meadow revealed",exact=True).wait_for(timeout=20000)
     capture("meadow-window")
     print("Crystal collection and meadow wall blast passed alongside encounters.",flush=True)
-    page.evaluate("mockRoom.aim(0,0);mockRoom.pause(true)")
+    page.evaluate("yaw=>{mockRoom.aim(yaw+Math.PI,0);mockRoom.pause(true)}",yaw)
     page.wait_for_function("document.getElementById('ar-ui').dataset.tracking==='false'")
     assert page.locator("#phaser").is_disabled()
     page.wait_for_function("Math.max(...mistLevels())<90")
@@ -140,7 +152,7 @@ with sync_playwright() as pw:
     page.evaluate("mockRoom.wander(4)")
     page.wait_for_timeout(150)
     capture("orientation-drift")
-    page.evaluate("mockRoom.aim(.66,-.37)")
+    page.evaluate("yaw=>mockRoom.aim(yaw+Math.PI+.66,-.37)",yaw)
     page.wait_for_timeout(150)
     capture("orientation-turned")
     from PIL import Image, ImageChops

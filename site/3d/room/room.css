@@ -53,3 +53,9 @@ button:focus-visible,.button:focus-visible { outline:2px solid #f9f1c1; outline-
 .session-actions { flex-wrap:nowrap; }
 @media(max-width:359px) { .session-actions { gap:4px; } .session-actions button { font-size:.79rem; } }
 #ar-ui[data-lock=true] .crosshair { border:2px solid #8affec; box-shadow:0 0 0 5px #103f396e; }
+
+#ar-ui:is([data-world=true],[data-camera=true]) #discovery-fog,
+#ar-ui[data-camera=true] .crosshair { visibility:hidden; }
+#camera-view { margin-left:auto; }
+#camera-view:not([hidden]) + #sound { margin-left:0; }
+#camera-view[aria-pressed=true] { color:#202517; background:#f0df8b; }

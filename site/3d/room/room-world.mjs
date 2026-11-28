@@ -13,8 +13,10 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js'
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder.js'
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js'
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.js'
-import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector.js'
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js'
+import '@babylonjs/core/Meshes/thinInstanceMesh.js'
+import { fern, creeper } from '../flora.mjs'
 import { Hatchling } from '../hatchling.mjs'
 import { advanceGaitClock } from '../hatchling-play.mjs'
 import { TILE, tileCenter, tileInAperture } from './room-map.mjs'
@@ -134,9 +136,40 @@ function flush(mesh,data) {
 
 const empty=()=>({positions:[],indices:[],uvs:[]})
 
-function mappedMesh(scene,alpha) {
-  const materials={wall:textured(scene,'rock',alpha),floor:textured(scene,'grass',alpha*.52),
-    ceiling:textured(scene,'sky')}
+function mazeMaterial(scene,name,asset) {
+  const mat=material(scene,name,'#ffffff')
+  const texture=new Texture(new URL('../environment/'+asset+'.webp',import.meta.url).href,scene)
+  texture.anisotropicFilteringLevel=4
+  if(asset==='sky') {
+    mat.disableLighting=true
+    mat.emissiveTexture=texture
+    mat.emissiveColor=Color3.Black()
+  } else mat.diffuseTexture=texture
+  return mat
+}
+
+function mappedMesh(scene,alpha,solid=false) {
+  const materials=solid?{
+    wall:mazeMaterial(scene,'stone wall','strata'),
+    hedge:mazeMaterial(scene,'hedge wall','hedge'),
+    floor:mazeMaterial(scene,'jungle floor','trail'),
+    ceiling:mazeMaterial(scene,'sky canopy','sky')
+  }:{
+    wall:textured(scene,'rock',alpha),floor:textured(scene,'grass',alpha*.52),ceiling:textured(scene,'sky')
+  }
+  const plants=solid?{
+    fern:fern('room ferns',{},scene),
+    vine:creeper('room creepers',{},scene),
+    stone:CreateIcoSphere('room outcrops',{radius:1,subdivisions:1,flat:true},scene)
+  }:null
+  if(plants) {
+    const leaf=material(scene,'room leaves','#ffffff')
+    for(const [kind,mesh] of Object.entries(plants)) {
+      mesh.material=kind==='stone'?materials.wall:leaf
+      mesh.isPickable=false
+      mesh.setEnabled(false)
+    }
+  }
   const meshes=Object.fromEntries(Object.entries(materials).map(([key,mat])=>{
     const mesh=new Mesh('mapped '+key,scene)
     mesh.material=mat
@@ -144,24 +177,95 @@ function mappedMesh(scene,alpha) {
     mesh.setEnabled(false)
     return [key,mesh]
   }))
-  return (tiles,room,apertures)=>{
-    const geometry={wall:empty(),floor:empty(),ceiling:empty()}
+  const insideFloor=solid?new Mesh('enclosed trail surface',scene):null
+  if(insideFloor) {
+    insideFloor.material=materials.floor
+    insideFloor.isPickable=false
+    insideFloor.visibility=0
+  }
+  const insideWall=solid?new Mesh('enclosed wall infill',scene):null
+  if(insideWall) {
+    insideWall.material=materials.wall
+    insideWall.isPickable=false
+    insideWall.visibility=0
+  }
+  const rebuild=(tiles,room,apertures)=>{
+    const geometry=Object.fromEntries(Object.keys(meshes).map(kind=>[kind,empty()]))
+    const instances={fern:[],vine:[],stone:[]}
+    function decorate(kind,center,angle,size,depth=size) {
+      if(instances[kind].length>=36) return
+      instances[kind].push(Matrix.Compose(new Vector3(size,size,depth),Quaternion.RotationAxis(Vector3.Up(),angle),center))
+    }
     for (const tile of tiles) {
       if (tile.kind==='wall' && apertures.some(a=>tileInAperture(tile,a))) continue
       if (tile.kind==='floor' && (!room.floor.count || Math.abs(tile.plane-room.floor.y)>.24)) continue
       if (tile.kind==='ceiling' && (!room.roof.count || Math.abs(tile.plane-room.roof.y)>.26)) continue
       const center=point(tileCenter(tile))
       if (tile.kind==='wall') {
-        quad(geometry.wall,center,TILE*1.008,TILE*1.008,new Vector3(tile.nz,0,-tile.nx),Vector3.Up(),
+        const growth=solid && Math.sin(center.x*.86+center.z*.87)+Math.cos(center.x*.40-center.z*1.20)>.78
+        quad(geometry[growth?'hedge':'wall'],center,TILE*1.008,TILE*1.008,new Vector3(tile.nz,0,-tile.nx),Vector3.Up(),
           (p)=>[(p.x*tile.nz-p.z*tile.nx)*.8,p.y*.8])
+        if(plants && !growth && tile.u%2===0 && tile.v%2===0 &&
+          random(tile.u*431+tile.v*53+tile.plane*5)>.73) {
+          decorate('stone',center,Math.atan2(tile.nx,tile.nz),.16+random(tile.u+tile.v)*.14,.10)
+        }
+        if(plants && tile.u%3===0 && tile.v%3===0 && room.floor.count &&
+          center.y>room.floor.y+.7 && random(tile.u*431+tile.v*53+tile.plane*5)<.38) {
+          const side=tile.from && (tile.from.x-center.x)*tile.nx+(tile.from.z-center.z)*tile.nz<0?-1:1
+          decorate('vine',center.add(new Vector3(tile.nx*side*.035,0,tile.nz*side*.035)),
+            Math.atan2(tile.nx*side,tile.nz*side),.9)
+        }
       } else {
-        if (tile.kind==='floor') center.y+=.015
+        if (tile.kind==='floor') {
+          center.y+=.015
+          if(plants && tile.u%4===0 && tile.v%4===0 && random(tile.u*131+tile.v*17)<.22)
+            decorate('fern',center,random(tile.u+tile.v)*TAU,.26)
+        }
         quad(geometry[tile.kind],center,TILE,TILE,Vector3.Right(),new Vector3(0,0,-1),
-          p=>tile.kind==='ceiling' ? [p.x*.12,p.z*.12] : [p.x*.72,p.z*.72])
+          p=>tile.kind==='ceiling' ? [p.x*.12,solid?.84+Math.sin(p.z*.35)*.095:p.z*.12] : [p.x*.72,p.z*.72])
       }
     }
     for (const kind of Object.keys(meshes)) flush(meshes[kind],geometry[kind])
+    if(insideFloor) {
+      const fill=empty()
+      const blocked=(u,v)=>room.barrier?.has(u+':'+v)
+      const edge=TILE*.41
+      if(room.sealed) for(const cell of room.cells) {
+        const [u,v]=cell.split(':').map(Number)
+        const west=blocked(u-1,v)?edge:0,east=blocked(u+1,v)?edge:0
+        const north=blocked(u,v-1)?edge:0,south=blocked(u,v+1)?edge:0
+        const center=new Vector3((u+.5)*TILE+(east-west)/2,room.floor.y-.015,(v+.5)*TILE+(south-north)/2)
+        quad(fill,center,TILE+west+east,TILE+north+south,Vector3.Right(),new Vector3(0,0,-1),p=>[p.x*.72,p.z*.72])
+      }
+      flush(insideFloor,fill)
+      const wallFill=empty()
+      if(room.sealed) for(const cell of room.cells) {
+        const [u,v]=cell.split(':').map(Number)
+        for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          // The enclosure flood fill certified this neighboring cell as a
+          // barrier. Back the observed surface with a closed virtual wall.
+          if(!blocked(u+nx,v+nz)) continue
+          const left=blocked(u-nz,v+nx)?edge:0,right=blocked(u+nz,v-nx)?edge:0
+          const x=(u+.5)*TILE+nx*TILE*.91+(right-left)*nz/2
+          const z=(v+.5)*TILE+nz*TILE*.91-(right-left)*nx/2
+          for(let y=room.floor.y+TILE/2;y<room.roof.y+TILE/2;y+=TILE) {
+            if(apertures.some(a=>Math.abs((x-a.x)*a.nx+(z-a.z)*a.nz)<.47 &&
+              Math.abs((x-a.x)*a.nz-(z-a.z)*a.nx)<a.width/2+.10 && y>=a.bottom && y<=a.top)) continue
+            const center=new Vector3(x,y,z)
+            quad(wallFill,center,TILE*1.025+left+right,TILE*1.025,new Vector3(nz,0,-nx),Vector3.Up(),
+              p=>[(p.x*nz-p.z*nx)*.8,p.y*.8])
+          }
+        }
+      }
+      flush(insideWall,wallFill)
+    }
+    if(plants) for(const [kind,mesh] of Object.entries(plants)) {
+      const matrices=instances[kind]
+      mesh.setEnabled(matrices.length>0)
+      if(matrices.length) mesh.thinInstanceSetBuffer('matrix',Float32Array.from(matrices.flatMap(m=>Array.from(m.m))),16)
+    }
   }
+  return {rebuild,ceiling:meshes.ceiling,insideFloor,insideWall}
 }
 
 function offAxis(left,right,bottom,top,near,far) {
@@ -205,7 +309,7 @@ function addMeadowHerd(seed,scene,start) {
 }
 
 export class RoomWorld {
-  constructor(engine) {
+  constructor(engine,{solid=false}={}) {
     this.engine=engine
     this.scene=new Scene(engine)
     this.scene.useRightHandedSystem=true
@@ -214,7 +318,16 @@ export class RoomWorld {
     camera.minZ=.03
     camera.maxZ=120
     lighting(this.scene)
-    this.mapped=mappedMesh(this.scene,.81)
+    this.mapped=mappedMesh(this.scene,.81,solid)
+    if(solid) {
+      this.sky=CreateSphere('cloud sky',{diameter:28,segments:24},this.scene)
+      this.sky.infiniteDistance=true
+      this.sky.isPickable=false
+      this.sky.material=mazeMaterial(this.scene,'open sky','sky')
+      this.sky.material.emissiveTexture.vScale=-.38
+      this.sky.material.emissiveTexture.vOffset=.97
+      this.sky.setEnabled(false)
+    }
     this.rubble=material(this.scene,'gem rubble','#39453e')
     this.spark=material(this.scene,'violet sparks','#deb8ff',true)
     this.gravel=material(this.scene,'loose rocks','#877d66')
@@ -232,7 +345,7 @@ export class RoomWorld {
     this.interior.fogDensity=.075
     this.interior.fogColor=new Color3(.12,.22,.23)
     lighting(this.interior)
-    this.interiorMap=mappedMesh(this.interior,1)
+    this.interiorMap=mappedMesh(this.interior,1,solid)
     this.outside=new Scene(engine)
     this.outside.useRightHandedSystem=true
     this.outside.clearColor=new Color4(.35,.69,.82,1)
@@ -245,9 +358,20 @@ export class RoomWorld {
     this.portalIndex=0
   }
 
+  setImmersive(immersive) {
+    if(immersive) this.scene.clearColor.set(.18,.29,.27,1)
+    else this.scene.clearColor.set(0,0,0,0)
+    this.sky?.setEnabled(immersive)
+    this.mapped.ceiling.visibility=immersive?0:1
+    if(this.mapped.insideFloor) {
+      this.mapped.insideFloor.visibility=immersive?1:0
+      this.mapped.insideWall.visibility=immersive?1:0
+    }
+  }
+
   rebuild(tiles,room) {
-    this.mapped(tiles,room,this.portals)
-    if (this.portals.some(portal=>portal.kind==='interior')) this.interiorMap(tiles,room,this.portals)
+    this.mapped.rebuild(tiles,room,this.portals)
+    if (this.portals.some(portal=>portal.kind==='interior')) this.interiorMap.rebuild(tiles,room,this.portals)
   }
 
   addCrystal(position) {
