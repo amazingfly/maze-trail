@@ -22,7 +22,7 @@ const action=id('charge'), exterior=id('exterior'), report=id('report')
 const rescueLabel=id('rescue-objective'), rescuedLabel=id('rescued-count')
 const weapon=id('weapon'), guardian=id('guardian'), guardianHealth=guardian.querySelector('progress')
 const spatter=id('hit-spatter')
-let launcher=null, flameUnlocked=false, flameSelected=false, trigger=null, nextFlame=0, nextFlameSound=0, guardianRetry=0
+let flameSelected=true, trigger=null, nextFlame=0, nextFlameSound=0, guardianRetry=0
 weapon.addEventListener('click',()=>{
   flameSelected=!flameSelected
   trigger=null
@@ -334,11 +334,7 @@ function restoreParked(parked,next,previousPose,now) {
   room={floor:{count:0},roof:{count:0}}
   floorTiles=[]
   tiles=[]
-  if(parked===alignment) {
-    rescue?.clear()
-    launcher?.dispose()
-    launcher=null
-  }
+  if(parked===alignment) rescue?.clear()
   ar.dataset.mapSource=parked===alignment?'saved':'reconnected'
   map=parked.map
   origin=parked.origin
@@ -442,7 +438,7 @@ function onEncounter(type,actor,direction) {
     paintSpatter(pan,reduced)
     announce('Shield hit · keep zapping!')
   }
-  if(type==='spawn' && actor.id===1) announce('Look near the floor. Tap a dinosaur to zap it.')
+  if(type==='spawn' && actor.id===1) announce(flameSelected?'Look near the floor. Hold to spray flames.':'Look near the floor. Tap a dinosaur to zap it.')
   if(type==='vapor' || type==='burnOut') {
     tally.textContent=encounter.score
     if(!actor.boss) announce(type==='vapor'?'Dinosaur zapped!':'Dinosaur burned!')
@@ -456,24 +452,10 @@ function aimAt(pixel) {
   return Vector3.TransformNormal(local,cameraWorld).normalize()
 }
 
-function claimLauncher(dir) {
-  if(!launcher || cameraOnly || !playableGround() || recovery) return false
-  const delta=launcher.position.subtract(eye)
-  const range=delta.length()
-  if(Math.hypot(delta.x,delta.z)>.52 && !(dir && range<2.3 && range>.02 && Vector3.Dot(dir,delta)/range>.944)) return false
-  launcher.dispose()
-  launcher=null
-  flameUnlocked=flameSelected=true
-  audio.play('collect',{volume:.94})
-  announce('Flamethrower ready. Hold the screen to fire.')
-  updateControls()
-  return true
-}
-
 function firePhaser(event) {
   if(!active || !landmarkPanel.hidden || cameraOnly || !tracking || !fresh || !eye) return
   const dir=aimAt(event?.detail?event:null)
-  if(claimLauncher(dir) || (!recovery && rescue?.interact(eye,dir))) return
+  if(!recovery && rescue?.interact(eye,dir)) return
   if(!flameSelected) encounter.shoot(eye,dir,performance.now()/1000)
 }
 
@@ -503,22 +485,6 @@ function paintSpatter(pan,reduced) {
 
 function updateWeapon(now,dt,playing) {
   if(!playing) {trigger=null;return}
-  if(rescued && !flameUnlocked && playableGround() && !recovery && !launcher) {
-    const sites=[...encounter.routes.values()].filter(p=>{
-      const d=Math.hypot(p.x-eye.x,p.z-eye.z)
-      return d>.74 && d<2.05
-    })
-    sites.sort((a,b)=>scoreCrystal(b)-scoreCrystal(a))
-    const site=sites[0]
-    if(site) {
-      launcher=creatures.launcher(new Vector3(site.x,site.y+.53,site.z))
-      announce('Find the flamethrower reward in the mapped room.')
-    }
-  }
-  if(launcher) {
-    launcher.rotation.y=now*1.4
-    claimLauncher()
-  }
   if(!flameSelected || !trigger || !look) return
   const dir=aimAt(trigger.pixel)
   encounter.flame(eye,dir,dt)
@@ -542,8 +508,6 @@ function resetMap(reason='',keepRescue=false) {
   ar.dataset.mapSource='local'
   immersive=false
   trigger=null
-  launcher?.dispose()
-  launcher=null
   nextFlame=nextFlameSound=guardianRetry=0
   mappedAt=0
   ar.dataset.world='false'
@@ -602,7 +566,7 @@ function updateControls() {
   const boss=encounter.actors.find(a=>a.boss)
   guardian.hidden=!boss || cameraOnly || !tracking || !!recovery
   if(boss) guardianHealth.value=boss.hp
-  weapon.hidden=!flameUnlocked || cameraOnly
+  weapon.hidden=cameraOnly
   weapon.textContent=flameSelected?'Flamethrower · hold':'Phaser · tap'
   weapon.setAttribute('aria-pressed',String(flameSelected))
   field.setAttribute('aria-label',flameSelected?'Hold to fire flamethrower':'Fire phaser')
@@ -1043,7 +1007,7 @@ async function enter(restore=false) {
     canvas.hidden=false
     world.clearProgress()
     rescued=0
-    flameUnlocked=flameSelected=false
+    flameSelected=true
     rescuedLabel.textContent=0
     resetMap()
     allowSave=!restore
@@ -1060,13 +1024,13 @@ async function enter(restore=false) {
     cameraOnly=false
     cameraButton.setAttribute('aria-pressed','false')
     ar.dataset.camera='false'
+    updateControls()
     setSound()
     world.scene.autoClear=true
     frameObserver=manager.onXRFrameObservable.add(onFrame)
     engine.runRenderLoop(()=>{
       if (!active) return
       setPresentation(performance.now()/1000)
-      launcher?.setEnabled(playableGround() && !cameraOnly && !recovery)
       if(rescue?.root) {
         const showRescue=playableGround() && !cameraOnly && !recovery
         rescue.root.setEnabled(showRescue)

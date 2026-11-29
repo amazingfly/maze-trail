@@ -24,6 +24,7 @@ with sync_playwright() as pw:
     page.locator("#begin:enabled").tap()
     page.locator("#ar-ui").wait_for()
     assert page.locator("#phaser").is_disabled()
+    assert page.locator("#weapon").get_attribute("aria-pressed")=="true"
     assert page.locator("#rescue-objective").is_hidden()
     assert "depth-sensing" in page.evaluate("requestedFeatures")
     # Examine the rendered alpha over the left and right thirds of the view.
@@ -47,6 +48,21 @@ with sync_playwright() as pw:
     page.locator("#phaser:enabled").wait_for()
     page.wait_for_function("document.getElementById('scan-state').textContent==='Exploring'")
     assert page.locator("#ar-ui").get_attribute("data-armed")=="false"
+    # Hold on an empty part of the view before the first rescue or encounter.
+    cdp = page.context.new_cdp_session(page)
+    cdp.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":196,"y":424}]})
+    page.wait_for_function("""()=>{
+      mockRoom.snapshot()
+      const c=document.querySelector('#xr-mirror')
+      const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      let hot=0
+      for(let i=0;i<data.length;i+=16)
+        if(data[i]>195 && data[i]>data[i+1]*1.2 && data[i+1]>data[i+2]*1.4) hot++
+      return hot>30
+    }""")
+    cdp.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]})
+    page.locator("#weapon").tap()
+    assert page.locator("#phaser").get_attribute("aria-label")=="Fire phaser"
     page.touchscreen.tap(196,424)
     assert page.locator("#charge").is_hidden()
     page.evaluate("mockRoom.wallOnly(false);mockRoom.aim(0,-1.04)")
@@ -269,6 +285,7 @@ with sync_playwright() as pw:
     page.locator("#resume").tap()
     page.wait_for_function("document.querySelector('#ar-ui').dataset.mapSource==='saved'")
     page.locator("#phaser:enabled").wait_for()
+    assert page.locator("#weapon").get_attribute("aria-pressed")=="true"
     capture("restored-room")
     if "view=camera" not in args.url:
         page.wait_for_function("document.getElementById('ar-ui').dataset.world==='true'")
