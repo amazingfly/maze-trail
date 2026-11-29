@@ -20,3 +20,30 @@ export function recoveryTransform(currentView, previousView) {
   return Matrix.FromArray(currentView.transform.inverse.matrix)
     .multiply(Matrix.FromArray(previousView.transform.matrix))
 }
+
+// Compare at a physical landmark, since a small turn around a distant
+// reference-space origin can produce a large change in the raw translation.
+export function agreesAt(candidate, observation) {
+  const {pin,pose}=observation
+  const yaw=candidate.pose.yaw-candidate.pin.yaw
+  const otherYaw=pose.yaw-pin.yaw
+  if(Math.cos(yaw-otherYaw)<Math.cos(5*Math.PI/180)) return false
+  const dx=pin.x-candidate.pin.x, dz=pin.z-candidate.pin.z
+  const x=candidate.pose.x+Math.cos(yaw)*dx+Math.sin(yaw)*dz
+  const z=candidate.pose.z-Math.sin(yaw)*dx+Math.cos(yaw)*dz
+  return Math.hypot(x-pose.x,candidate.pose.y+pin.y-candidate.pin.y-pose.y,z-pose.z)<.18
+}
+
+export function agreeingAnchor(readings) {
+  const majority=Math.max(2,Math.floor(readings.length/2)+1)
+  // Require a mutually consistent group. A middle estimate can agree with
+  // two contradictory estimates independently.
+  for(let mask=1;mask<1<<readings.length;mask++) {
+    const group=readings.filter((_,index)=>mask&(1<<index))
+    if(group.length<majority) continue
+    const consistent=group.every((a,i)=>group.every((b,j)=>i===j ||
+      (Math.hypot(a.pin.x-b.pin.x,a.pin.z-b.pin.z)>=1 && agreesAt(a,b))))
+    if(consistent) return group[0]
+  }
+  return null
+}

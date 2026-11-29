@@ -5,7 +5,7 @@ import { RoomMap, TILE, tileCenter, tileInAperture } from './room-map.mjs'
 import { RoomRescue } from './room-rescue.mjs'
 import { RoomWorld } from './room-world.mjs'
 import { readRoom, readLandmarks, writeRoom, cameraOrigin, roomOffset, matchesRoom } from './saved-room.mjs'
-import { mergeRecoveredTiles, recoveryTransform } from './map-recovery.mjs'
+import { agreesAt, agreeingAnchor, mergeRecoveredTiles, recoveryTransform } from './map-recovery.mjs'
 import { MotionEvidence } from './motion-evidence.mjs'
 import { DiscoveryFog } from './discovery-fog.mjs'
 import { depthFrame } from './depth.mjs'
@@ -40,19 +40,23 @@ const maximumOpenings=6
 const worldMode=new URLSearchParams(location.search).get('view')!=='camera'
 const cameraButton=id('camera-view')
 let cameraOnly=false, immersive=false, mappedAt=0
-let anchors=[], anchorRequest=0, anchorGeneration=0
+let anchors=[], anchorRequest=0, anchorGeneration=0, pendingAnchor=null
 
 function clearAnchors() {
   anchorGeneration++
+  pendingAnchor=null
   anchorRequest=0
   for(const pin of anchors) pin.anchor.delete()
   anchors=[]
 }
 
 function plantAnchor(frame,now) {
-  if(!worldMode || recovery || alignment || !tracking || !(room.durable || room.playCells) || anchors.length>=3 || now<anchorRequest ||
+  if(!worldMode || recovery || alignment || !tracking || !(room.durable || room.playCells) || pendingAnchor || now<anchorRequest ||
     typeof frame.createAnchor!=='function' || typeof XRRigidTransform!=='function') return
   anchorRequest=now+5
+  const distance=pin=>Math.hypot(pin.x-eye.x,pin.z-eye.z)
+  const farthest=anchors.reduce((old,pin)=>!old || distance(pin)>distance(old)?pin:old,null)
+  if(anchors.length>=4 && distance(farthest)<5) return
   const floor=room.floor.tiles.map(tileCenter).filter(p=>Math.hypot(p.x-eye.x,p.z-eye.z)<2.5 &&
     anchors.every(pin=>Math.hypot(p.x-pin.x,p.z-pin.z)>2))
   floor.sort((a,b)=>Vector3.DistanceSquared(new Vector3(a.x,a.y,a.z),eye)-
@@ -62,10 +66,15 @@ function plantAnchor(frame,now) {
   const generation=anchorGeneration
   let request
   try { request=frame.createAnchor(new XRRigidTransform(point),space) } catch { return }
+  pendingAnchor=request
   request.then(anchor=>{
-    if(active && generation===anchorGeneration && !recovery) anchors.push({...point,yaw:0,anchor})
-    else anchor.delete()
-  }).catch(()=>{})
+    if(!active || generation!==anchorGeneration || recovery) {anchor.delete();return}
+    if(anchors.length>=4) {
+      farthest.anchor.delete()
+      anchors=anchors.filter(pin=>pin!==farthest)
+    }
+    anchors.push({...point,yaw:0,anchor})
+  }).catch(()=>{}).finally(()=>{if(pendingAnchor===request) pendingAnchor=null})
 }
 
 function setPresentation(now) {
@@ -225,6 +234,7 @@ function recoverTracking() {
       floorY:p.floorY,key:p.key,kind:p.kind
     })), reference:lastPose, candidates:null, nextCheck:0, index:0}
   } else {
+    recovery.anchorCheck=null
     recovery.candidates=null
   }
   const charges=ammo+Number(!!fire), score=encounter.score
@@ -233,6 +243,42 @@ function recoverTracking() {
   encounter.score=score
   tally.textContent=score
   allowSave=false
+}
+
+function observedAnchors(frame,eye) {
+  const readings=[]
+  for(const pin of anchors) {
+    let pose
+    try { pose=frame.getPose(pin.anchor.anchorSpace,space) } catch {}
+    if(!pose || pose.emulatedPosition || pose.transform.matrix[5]<.96) continue
+    const current=cameraOrigin(pose.transform)
+    if(current && Math.hypot(current.x-eye.x,current.y-eye.y,current.z-eye.z)<6)
+      readings.push({pin,pose:current})
+  }
+  return readings
+}
+
+function reconnectFromAnchors(frame,pose,now) {
+  const parked=recovery
+  if(!parked || anchors.length<2 || now<(parked.nextAnchorCheck??0)) return false
+  const recent=now-(parked.nextAnchorCheck??0)<.75
+  parked.nextAnchorCheck=now+.25
+  const current=agreeingAnchor(observedAnchors(frame,pose.transform.position))
+  const previous=parked.anchorCheck
+  parked.anchorCheck=current
+  if(!current || !previous || !recent || !agreesAt(previous,current)) return false
+  const offset=roomOffset(current.pose,current.pin)
+  const next=space.getOffsetReferenceSpace(new XRRigidTransform(offset.position,offset.orientation))
+  const aligned=frame.getViewerPose(next)
+  if(!aligned?.views[0] || aligned.emulatedPosition) return false
+  // Anchors that never moved do not explain a large viewer-only jump.
+  const a=aligned.transform.position,b=pose.transform.position
+  if(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<.25 &&
+    Math.cos(current.pose.yaw-current.pin.yaw)>Math.cos(.10)) return false
+  mergeRecoveredTiles(parked.map,map,recoveryTransform(pose.views[0],aligned.views[0]),a)
+  restoreParked(parked,next,aligned,now)
+  fog.hold()
+  return true
 }
 
 // The temporary map builds normally while we check the previous map at a
@@ -244,12 +290,8 @@ function reconnect(frame,pose,depth,now) {
   parked.nextCheck=now+.45
   if(!parked.candidates) {
     parked.candidates=[{space,matches:0}]
-    for(const pin of anchors) {
-      let observed
-      try { observed=frame.getPose(pin.anchor.anchorSpace,space) } catch {}
-      const currentAnchor=observed && !observed.emulatedPosition && cameraOrigin(observed.transform)
-      if(!currentAnchor) continue
-      const offset=roomOffset(currentAnchor,pin)
+    for(const reading of observedAnchors(frame,pose.transform.position)) {
+      const offset=roomOffset(reading.pose,reading.pin)
       parked.candidates.unshift({space:space.getOffsetReferenceSpace(
         new XRRigidTransform(offset.position,offset.orientation)),matches:0})
     }
@@ -679,6 +721,7 @@ function onFrame(frame) {
   tracking=!!viewPose && !viewPose.emulatedPosition
   if (!tracking) {
     if(wasTracking) {
+      if(recovery) recovery.anchorCheck=null
       map.breakTrail()
       motion.clear()
       lastDepth=0
@@ -700,7 +743,7 @@ function onFrame(frame) {
     }
     return
   }
-  if(applyLandmark(frame,pose,now) || checkAlignment(frame,pose,now) || (!alignment && rejectStationaryShift(frame,pose,now))) return
+  if(applyLandmark(frame,pose,now) || reconnectFromAnchors(frame,pose,now) || checkAlignment(frame,pose,now) || (!alignment && rejectStationaryShift(frame,pose,now))) return
   capturePose(pose)
   const view=pose.views[0]
   const projection=Matrix.FromArray(view.projectionMatrix)
@@ -941,7 +984,7 @@ function onReset(event) {
     stationarySlip=null
     motion.clear()
     anchoredEye=null
-    if(recovery) { recovery.candidates=null; recovery.index=0 }
+    if(recovery) { recovery.candidates=null; recovery.index=0; recovery.anchorCheck=null }
     fog.reset()
     return
   }

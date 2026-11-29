@@ -53,12 +53,14 @@
    return {session,getViewerPose,
     createAnchor:async (transform,ref)=>{
       const p=transform.position, offset=rotate([p.x,p.y,p.z],ref.yaw)
-      const anchorSpace={position:ref.position.map((v,i)=>v+offset[i]),yaw:ref.yaw}
+      const anchorSpace={id:window.mockRoom.anchorCount,position:ref.position.map((v,i)=>v+offset[i]),yaw:ref.yaw}
       window.mockRoom.anchorCount++
       return {anchorSpace,delete(){}}
     },
     getPose:(anchor,ref)=>{
-      const p=rotate(anchor.position.map((v,i)=>v-ref.position[i]+(i===0?trackedShift:0)),-ref.yaw)
+      if(window.mockRoom.anchorMode==='one' && anchor.id!==0) return null
+      const disagreement=window.mockRoom.anchorMode==='disagree'?anchor.id*.7:0
+      const p=rotate(anchor.position.map((v,i)=>v-ref.position[i]+(i===0?trackedShift+disagreement:0)),-ref.yaw)
       const a=anchor.yaw-ref.yaw,c=Math.cos(a),s=Math.sin(a)
       return {transform:{position:{x:p[0],y:p[1],z:p[2]},matrix:[c,0,-s,0,0,1,0,0,s,0,c,0,...p,1]}}
     },

@@ -216,7 +216,7 @@ with sync_playwright() as pw:
     assert page.locator("#tag-count").inner_text()=="1"
     page.evaluate("mockRoom.pause(true)")
     page.wait_for_function("document.querySelector('#phaser').disabled")
-    page.evaluate("mockRoom.jump();mockRoom.floorOnly(true);mockRoom.aim(0,-1.04);mockRoom.pause(false)")
+    page.evaluate("mockRoom.anchorMode='one';mockRoom.jump();mockRoom.floorOnly(true);mockRoom.aim(0,-1.04);mockRoom.pause(false)")
     page.locator("#phaser:enabled").wait_for()
     page.wait_for_function("document.getElementById('ar-ui').dataset.charges==='false'")
     page.wait_for_function("mockRoom.snapshot()>3500")
@@ -229,6 +229,19 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelector('#ar-ui').dataset.charges==='true'")
     capture("reconnected-room")
     print("Tracker jump resumed on a temporary map and reconnected after depth overlap.",flush=True)
+    if "view=camera" not in args.url:
+        page.wait_for_function("mockRoom.anchorCount>=2")
+        page.evaluate("mockRoom.anchorMode='disagree';mockRoom.depth(false);mockRoom.jump()")
+        page.wait_for_function("document.querySelector('#ar-ui').dataset.mapSource==='local'")
+        page.wait_for_timeout(600)
+        assert page.locator("#ar-ui").get_attribute("data-map-source")=="local"
+        page.evaluate("mockRoom.anchorMode='normal'")
+        page.wait_for_function("document.querySelector('#ar-ui').dataset.mapSource==='reconnected'")
+        page.wait_for_function("document.querySelector('#ar-ui').dataset.world==='true'")
+        assert page.locator("#tag-count").inner_text()=="1"
+        page.evaluate("mockRoom.depth(true)")
+        page.locator("#phaser:enabled").wait_for()
+        print("Conflicting anchors held the temporary map. Agreement restored the jungle and score with depth off.",flush=True)
     page.get_by_role("button",name="Mute sounds",exact=True).tap()
     assert page.locator("#sound").get_attribute("aria-pressed")=="true"
     page.set_viewport_size({"width":320,"height":660})

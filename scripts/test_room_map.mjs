@@ -201,3 +201,20 @@ assert.equal(savedPass.passes,1)
 revisited.restoreTrail([savedPass])
 assert.equal(revisited.trailSnapshot()[0].passes,1)
 console.log('Passed stationary motion evidence, saved room occupancy, and first-pass route retention.')
+
+const {agreesAt,agreeingAnchor}=await import('../site/3d/room/map-recovery.mjs')
+const anchorYaw=.31
+const anchors=[[22,-14],[24,-13],[20,-16],[23,-18]].map(([x,z])=>({
+  pin:{x,y:0,z,yaw:0},
+  pose:{x:3+Math.cos(anchorYaw)*x+Math.sin(anchorYaw)*z,y:.26,
+    z:2-Math.sin(anchorYaw)*x+Math.cos(anchorYaw)*z,yaw:anchorYaw}
+}))
+const shifted=(a,x,yaw=0)=>({...a,pose:{...a.pose,x:a.pose.x+x,yaw:a.pose.yaw+yaw}})
+assert.ok(agreesAt(anchors[0],anchors[1]),'rotation around a distant origin is supported')
+assert.equal(agreeingAnchor(anchors.slice(0,1)),null)
+assert.equal(agreeingAnchor([anchors[0],anchors[0]]),null,'two readings at one spot supply no baseline')
+assert.equal(agreeingAnchor([anchors[0],shifted(anchors[1],.6)]),null)
+assert.equal(agreeingAnchor([anchors[0],shifted(anchors[1],0,.14)]),null)
+assert.ok(agreeingAnchor([anchors[0],shifted(anchors[1],.06),shifted(anchors[2],.8)]))
+assert.equal(agreeingAnchor([anchors[0],anchors[1],shifted(anchors[2],1),shifted(anchors[3],1)]),null)
+console.log('Passed independent anchor agreement, outlier rejection and competing corrections.')
