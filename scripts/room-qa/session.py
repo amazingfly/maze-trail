@@ -240,6 +240,24 @@ with sync_playwright() as pw:
     page.get_by_text("Saved room restored.",exact=False).wait_for()
     page.locator("#phaser:enabled").wait_for()
     capture("restored-room")
+    if "view=camera" not in args.url:
+        page.wait_for_function("document.getElementById('ar-ui').dataset.world==='true'")
+        page.evaluate("mockRoom.depth(false)")
+        page.wait_for_function("document.querySelector('#phaser').disabled")
+        page.wait_for_timeout(300)
+        assert page.locator("#ar-ui").get_attribute("data-world")=="true"
+        page.evaluate("mockRoom.depth(true)")
+        page.locator("#phaser:enabled").wait_for()
+        page.evaluate("mockRoom.quiet(true)")
+        page.wait_for_timeout(600)
+        before = page.evaluate("mockRoom.offsets")
+        page.evaluate("mockRoom.wander(.75)")
+        page.wait_for_function("before=>mockRoom.offsets>before",arg=before)
+        page.locator("#phaser:enabled").wait_for()
+        assert page.locator("#ar-ui").get_attribute("data-world")=="true"
+        assert page.locator("#ar-ui").get_attribute("data-charges")=="true"
+        page.evaluate("mockRoom.quiet(false)")
+        print("A quiet accelerometer and saved surfaces corrected a 75 cm position slip without leaving the world.",flush=True)
     page.get_by_role("button",name="Exit",exact=True).tap()
     assert not errors,errors
     print("Saved geometry survived reload and passed live depth alignment.",flush=True)

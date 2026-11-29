@@ -6,6 +6,7 @@ import { RoomRescue } from './room-rescue.mjs'
 import { RoomWorld } from './room-world.mjs'
 import { readRoom, writeRoom, cameraOrigin, roomOffset, matchesRoom } from './saved-room.mjs'
 import { mergeRecoveredTiles, recoveryTransform } from './map-recovery.mjs'
+import { MotionEvidence } from './motion-evidence.mjs'
 import { DiscoveryFog } from './discovery-fog.mjs'
 import { depthFrame } from './depth.mjs'
 import { Encounters, autoAim, targetHeight } from './encounters.mjs'
@@ -27,6 +28,11 @@ weapon.addEventListener('click',()=>{
   trigger=null
   updateControls()
   announce(flameSelected?'Hold the screen to spray fire.':'Tap to fire the phaser.')
+})
+const motion=new MotionEvidence()
+let stationarySlip=null
+window.addEventListener('devicemotion',event=>{
+  if(active) motion.read(event.acceleration,performance.now()/1000)
 })
 const fog=new DiscoveryFog(id('discovery-fog'))
 const audio=new JungleAudio()
@@ -91,15 +97,17 @@ let engine, world, helper, output, manager, tracking=false, frameObserver, space
 let map, tiles, room, eye, look, wall, ammo, surveyed, lastScan, lastSurvey, mappedVersion, heightBand
 let lastDepth, lastPose, lastPoseAt, viewPose, anchoredEye, fire, previewMode, floorTiles, nextCrystal, domOverlay, verifiedWall
 
-let saved=readRoom(), alignment=null, origin=null, saveVersion=0, saveAt=0, lastFusion=0
+let saved=readRoom(), alignment=null, origin=null, saveVersion='', saveAt=0, lastFusion=0
+let rawRoom, surveyFrom, surveyVersion=-1, terrainAt=0, renderedArea
 let allowSave=true, recovery=null
 
 function saveMap() {
-  if(!allowSave || !origin || map.changed===saveVersion) return
+  const revision=map.changed+':'+map.trailVersion+':'+map.areaVersion
+  if(!allowSave || !origin || revision===saveVersion) return
   const result=writeRoom(map,origin)
   if(result) {
     saved=result
-    saveVersion=map.changed
+    saveVersion=revision
   }
 }
 
@@ -185,7 +193,7 @@ function reconnect(frame,pose,depth,now) {
   recovery=null
   allowSave=true
   saveVersion=-1
-  mappedVersion=-1
+  mappedVersion=surveyVersion=-1
   anchoredEye=new Vector3(previousEye.x,previousEye.y,previousEye.z)
   lastPose=cameraOrigin(previousPose.transform)
   lastPoseAt=now
@@ -225,7 +233,7 @@ function checkAlignment(frame,pose,now) {
       useSpace(alignment.space)
       map=alignment.map
       origin=alignment.saved.origin
-      saveVersion=map.changed
+      saveVersion=map.changed+':'+map.trailVersion+':'+map.areaVersion
       alignment=null
       allowSave=true
       announce('Saved room restored. Look around to explore.')
@@ -387,7 +395,12 @@ function resetMap(reason='',keepRescue=false) {
   ar.dataset.world='false'
   world?.setImmersive(false)
   origin=null
-  lastFusion=saveAt=saveVersion=0
+  lastFusion=saveAt=terrainAt=0
+  saveVersion=''
+  rawRoom=surveyFrom=renderedArea=null
+  surveyVersion=-1
+  stationarySlip=null
+  motion.clear()
   alignment=null
   encounter.reset()
   if(!keepRescue) rescue?.clear()
@@ -489,6 +502,56 @@ function status(now) {
   if(state.textContent!==text) state.textContent=text
 }
 
+function rejectStationaryShift(frame,pose,now) {
+  if(!lastPose || !map.changed || typeof XRRigidTransform!=='function') return false
+  const p=pose.transform.position
+  const jump=Math.hypot(p.x-lastPose.x,p.y-lastPose.y,p.z-lastPose.z)
+  if(!stationarySlip) {
+    if(jump<.38 || !motion.still(now) || !map.knownArea(lastPose)) return false
+    const offset=new XRRigidTransform({x:p.x-lastPose.x,y:p.y-lastPose.y,z:p.z-lastPose.z})
+    stationarySlip={space:space.getOffsetReferenceSpace(offset),until:now+1.05,next:0,matches:0}
+  }
+  const check=stationarySlip
+  if(jump<.21) {
+    stationarySlip=null
+    return false
+  }
+  if(now>=check.until) {
+    stationarySlip=null
+    motion.clear()
+    if(jump>.38) {
+      recoverTracking()
+      return true
+    }
+    return false
+  }
+  if(now>=check.next) {
+    check.next=now+.18
+    const aligned=frame.getViewerPose(check.space)
+    let depth
+    try {if(aligned?.views[0]) depth=frame.getDepthInformation(aligned.views[0])} catch {}
+    if(depth && !aligned.emulatedPosition) {
+      const scan=depthFrame(aligned.views[0],depth)
+      if(matchesRoom(map,aligned.transform.position,scan.samples)) check.matches++
+      else check.matches=0
+      if(check.matches>=2) {
+        useSpace(check.space)
+        stationarySlip=null
+        motion.clear()
+      }
+    }
+  }
+  // Keep rotation live while the position estimate is being checked.
+  viewPose={transform:pose.transform,views:pose.views,emulatedPosition:true}
+  capturePose(viewPose)
+  eye=anchoredEye
+  tracking=fresh=false
+  trigger=null
+  field.disabled=true
+  map.breakTrail()
+  return true
+}
+
 function onFrame(frame) {
   const now=performance.now()/1000
   const pose=frame.getViewerPose(space)
@@ -499,6 +562,7 @@ function onFrame(frame) {
   if (!tracking) {
     if(wasTracking) {
       map.breakTrail()
+      motion.clear()
       lastDepth=0
       verifiedWall=null
     }
@@ -518,7 +582,7 @@ function onFrame(frame) {
     }
     return
   }
-  if(checkAlignment(frame,pose,now)) return
+  if(checkAlignment(frame,pose,now) || rejectStationaryShift(frame,pose,now)) return
   capturePose(pose)
   const view=pose.views[0]
   const projection=Matrix.FromArray(view.projectionMatrix)
@@ -536,6 +600,7 @@ function onFrame(frame) {
     return
   }
   anchoredEye=eye
+  motion.observe(eye,now)
   if(!previousFrame || now-previousFrame>.45) map.breakTrail()
   map.recordWalk(eye)
   if(currentPose) {
@@ -544,7 +609,8 @@ function onFrame(frame) {
   }
   let currentDepth=null
   const moved=fog.outdated(pose,now)
-  if (now-lastScan>.13 || (moved && now-lastScan>.065)) {
+  const familiar=immersive && !!map.knownArea(eye)
+  if (now-lastScan>(familiar?.27:.13) || (!familiar && moved && now-lastScan>.065)) {
     lastScan=now
     // Chrome exposes CPU depth on the frame. Browsers may temporarily return
     // null while ARCore initializes or recovers from low light or fast motion.
@@ -557,9 +623,10 @@ function onFrame(frame) {
         origin??=cameraOrigin(pose.transform)
         let known=0
         for(const sample of scan.samples) if(map.sampleTile(sample,eye)?.confirmed) known++
-        const interval=known/scan.samples.length>.82?.55:.13
+        const knownRatio=known/scan.samples.length
+        const interval=familiar?(knownRatio>.82?1.35:.55):knownRatio>.82?.55:.13
         if(now-lastFusion>=interval) {
-          map.integrate(eye,scan.samples,scan.measure)
+          map.integrate(eye,scan.samples,scan.measure,familiar)
           lastFusion=now
         }
         if(!immersive) fog.observe(map,scan.samples,pose,now)
@@ -582,8 +649,16 @@ function onFrame(frame) {
   }
   if (now-lastSurvey>.44) {
     lastSurvey=now
-    if (map.changed!==mappedVersion) tiles=map.confirmed()
-    if (now-lastDepth<1.6) room=map.survey(eye,tiles)
+    const newEvidence=map.changed!==surveyVersion
+    if(newEvidence) tiles=map.confirmed()
+    if(now-lastDepth<1.6 && (newEvidence || !surveyFrom || !rawRoom ||
+      (rawRoom.sealed && !rawRoom.durable) || Vector3.DistanceSquared(eye,surveyFrom)>.075)) {
+      surveyFrom=eye.clone()
+      surveyVersion=map.changed
+      rawRoom=map.survey(eye,tiles)
+      map.rememberArea(rawRoom,eye)
+      room=map.reuseArea(rawRoom,eye,tiles)
+    }
     if (room.durable && !surveyed) {
       surveyed=true
       announce('Black crystals discovered. Aim at one and press Collect.')
@@ -596,7 +671,11 @@ function onFrame(frame) {
       else if (portal.kind==='unknown' && map.farSide(portal,portal.floorY,tiles)) { portal.kind='interior'; portalChanged=true }
     }
     const measuredBand=[room.floor.y,room.roof.y].map(y=>Math.round(y*10)).join(':')+':'+room.sealed
-    if (map.changed!==mappedVersion || measuredBand!==heightBand || portalChanged) {
+    const currentArea=map.knownArea(eye)
+    const sceneryChanged=map.changed!==mappedVersion || measuredBand!==heightBand || currentArea!==renderedArea
+    if(portalChanged || (sceneryChanged && (!familiar || now>=terrainAt))) {
+      terrainAt=now+1.1
+      renderedArea=currentArea
       world.rebuild(tiles,room)
       mappedVersion=map.changed
       heightBand=measuredBand
@@ -729,6 +808,8 @@ function onReset(event) {
     useSpace(space.getOffsetReferenceSpace(event.transform.inverse))
     lastPose=null
     map.breakTrail()
+    stationarySlip=null
+    motion.clear()
     anchoredEye=null
     if(recovery) { recovery.candidates=null; recovery.index=0 }
     fog.reset()
@@ -797,6 +878,7 @@ async function enter(restore=false) {
       const previous=new RoomMap()
       previous.restore(saved.tiles)
       previous.restoreTrail(saved.trail)
+      previous.restoreAreas(saved.areas)
       alignment={saved,map:previous,space:null,matches:0,started:performance.now()/1000}
       state.textContent='Finding your saved room'
       announce('Start from the same spot and face the same way. Hold the phone steady, then look around slowly.')

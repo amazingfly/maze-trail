@@ -12,6 +12,7 @@
    const ref=new EventTarget()
    Object.assign(ref,{position,yaw})
    ref.getOffsetReferenceSpace=({position:p,orientation:q})=>{
+     if(window.mockRoom) window.mockRoom.offsets++
      const offset=rotate([p.x,p.y,p.z],yaw)
      return referenceSpace(position.map((v,i)=>v+offset[i]),yaw+2*Math.atan2(q.y,q.w))
    }
@@ -90,13 +91,20 @@
      return session=new FakeSession()
    }
  }})
- window.mockRoom={anchorCount:0,aim:(yaw,pitch=0,pos=[0,1.55,0])=>{forced={yaw,pitch,pos}}, open:()=>{openDoor=true}, scan:()=>{forced=null},
+ window.mockRoom={anchorCount:0,offsets:0,aim:(yaw,pitch=0,pos=[0,1.55,0])=>{forced={yaw,pitch,pos}}, open:()=>{openDoor=true}, scan:()=>{forced=null},
    origin:()=>{reference=referenceSpace([1.6,.24,-.72],.64)}, jump:()=>{trackedShift+=3.1}, compensatedReset:()=>{
      trackedShift+=3.1
      const event=new Event('reset')
      event.transform={inverse:new XRRigidTransform({x:3.1,y:0,z:0},{x:0,y:0,z:0,w:1})}
      reference.dispatchEvent(event)
-   }, wander:v=>{emulatedShift=v}, noPose:v=>{noPose=v}, pause:v=>{tracking=!v}, depth:v=>{haveDepth=v}, width:v=>{depthWidth=v}, wallOnly:v=>{wallOnly=v}, floorOnly:v=>{floorOnly=v}, reset:()=>reference.dispatchEvent(new Event('reset'))}
+   }, wander:v=>{emulatedShift=v}, quiet:v=>{
+     if(!v) {clearInterval(window.mockRoom.quietTimer);return}
+     window.mockRoom.quietTimer=setInterval(()=>{
+       const motion=new Event('devicemotion')
+       motion.acceleration={x:.03,y:.05,z:.02}
+       window.dispatchEvent(motion)
+     },20)
+   }, noPose:v=>{noPose=v}, pause:v=>{tracking=!v}, depth:v=>{haveDepth=v}, width:v=>{depthWidth=v}, wallOnly:v=>{wallOnly=v}, floorOnly:v=>{floorOnly=v}, reset:()=>reference.dispatchEvent(new Event('reset'))}
  window.XRWebGLLayer=class {
    constructor(_session,gl) {
      this.framebufferWidth=390;this.framebufferHeight=844

@@ -157,7 +157,7 @@ assert.ok(result.props.size>0 && result.obstacles.size>=tableTop.length)
 assert.ok(!result.obstacles.has('6:-4'),'one floating depth patch is ignored')
 const from=new Vector3(.13,1.55,-.50), through=new Vector3(.13,1.55,.81)
 for(let i=0;i<60;i++) cluttered.recordWalk(from)
-assert.equal(cluttered.trailSnapshot().length,0,'standing still is not repeat traversal')
+assert.equal(cluttered.trailSnapshot(true).length,0,'standing still is not repeat traversal')
 for(let pass=0;pass<3;pass++) for(let i=0;i<=14;i++) {
   const t=pass%2?1-i/14:i/14
   cluttered.recordWalk(Vector3.Lerp(from,through.add(new Vector3(0,0,.8)),t))
@@ -170,3 +170,34 @@ const reopened=new RoomMap()
 reopened.restoreTrail(cluttered.trailSnapshot())
 assert.ok(reopened.walkedThrough(through,0),'verified route survives reload')
 console.log('Passed grounded furniture, floating-patch rejection, structural boundaries and saved traversed corridors.')
+
+const {MotionEvidence}=await import('../site/3d/room/motion-evidence.mjs')
+const motion=new MotionEvidence()
+for(let i=0;i<13;i++) {
+  motion.read({x:.02,y:.03,z:0},i*.05)
+  motion.observe(eye,i*.05)
+}
+assert.ok(motion.still(.60),'fresh quiet motion supports a previously stable pose')
+motion.read({x:1,y:0,z:0},.65)
+assert.ok(!motion.still(.65),'motion disables stationary correction')
+assert.ok(!motion.still(1.3),'expired readings do not imply stillness')
+motion.clear()
+assert.ok(!motion.still(0),'browsers without motion samples use ordinary tracking')
+
+const remembered=new RoomMap()
+remembered.restore(closedSnapshot)
+for(let i=0;i<4;i++) remembered.survey(eye)
+remembered.rememberArea(remembered.room,eye)
+assert.ok(remembered.knownArea(eye))
+const partial={...remembered.room,durable:false,sealed:false,cells:new Set()}
+const revisited=new RoomMap()
+revisited.restore(closedSnapshot)
+revisited.restoreAreas(remembered.areaSnapshot())
+assert.ok(revisited.reuseArea(partial,eye,revisited.confirmed()).durable)
+assert.ok(!revisited.reuseArea(partial,farEye,revisited.confirmed()).durable)
+remembered.recordWalk(eye)
+const savedPass=remembered.trailSnapshot()[0]
+assert.equal(savedPass.passes,1)
+revisited.restoreTrail([savedPass])
+assert.equal(revisited.trailSnapshot()[0].passes,1)
+console.log('Passed stationary motion evidence, saved room occupancy, and first-pass route retention.')

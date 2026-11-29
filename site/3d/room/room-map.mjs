@@ -44,6 +44,9 @@ export class RoomMap {
   walked = new Map()
   walkDistance = 0
   lastWalk = null
+  trailVersion = 0
+  areas = []
+  areaVersion = 0
 
   breakTrail() { this.lastWalk=null }
 
@@ -65,6 +68,7 @@ export class RoomMap {
       if(!seen && this.walked.size>=6000) continue
       const passes=Math.min(3,(seen?.passes??0)+1)
       this.walked.set(key,{x:(u+.5)*TILE,z:(v+.5)*TILE,y:floor.y,passes,last:this.walkDistance})
+      if(passes!==(seen?.passes??0)) this.trailVersion++
       if(passes===2) this.changed++
     }
   }
@@ -78,19 +82,64 @@ export class RoomMap {
     return false
   }
 
-  trailSnapshot() {
-    return [...this.walked.values()].filter(p=>p.passes>=2).map(({x,y,z,passes})=>({x,y,z,passes}))
+  trailSnapshot(confirmedOnly=false) {
+    return [...this.walked.values()].filter(p=>!confirmedOnly || p.passes>=2).map(({x,y,z,passes})=>({x,y,z,passes}))
   }
 
   restoreTrail(path=[]) {
     if(!Array.isArray(path)) return
     for(const p of path.slice(0,6000)) {
-      if(![p?.x,p?.y,p?.z].every(Number.isFinite) || !Number.isInteger(p.passes) || p.passes<2) continue
+      if(![p?.x,p?.y,p?.z].every(Number.isFinite) || !Number.isInteger(p.passes) || p.passes<1 || p.passes>3) continue
       const key=key2(cell(p.x),cell(p.z))+':'+Math.round(p.y/.55)
-      if(this.walked.has(key) || this.walked.size>=6000) continue
-      this.walked.set(key,{...p,last:-Infinity})
-      this.changed++
+      const old=this.walked.get(key)
+      if((old?.passes??0)>=p.passes || this.walked.size>=6000) continue
+      this.walked.set(key,{...p,last:this.walkDistance})
+      this.trailVersion++
+      if(p.passes>=2 && (old?.passes??0)<2) this.changed++
     }
+  }
+
+  knownArea(eye) {
+    const key=key2(cell(eye.x),cell(eye.z))
+    return this.areas.find(area=>area.cells.has(key) && eye.y-area.floorY>.65 && eye.y-area.floorY<2.3)
+  }
+
+  rememberArea(room,eye) {
+    const current=this.knownArea(eye)
+    if(!room.durable || !room.cells.size || (current && room.cells.size<=current.cells.size+8)) return
+    if(current) this.areas=this.areas.filter(area=>area!==current)
+    this.areas.unshift({floorY:room.floor.y,roofY:room.roof.y,cells:new Set(room.cells)})
+    this.areas.length=Math.min(this.areas.length,12)
+    this.areaVersion++
+  }
+
+  reuseArea(room,eye,tiles) {
+    if(room.durable) return room
+    const area=this.knownArea(eye)
+    if(!area) return room
+    const floorTiles=tiles.filter(t=>t.kind==='floor' && Math.abs(t.plane-area.floorY)<.20 &&
+      area.cells.has(key2(t.u,t.v)))
+    const existing=new Set(floorTiles.map(t=>key2(t.u,t.v)))
+    for(const mark of this.walked.values()) {
+      if(mark.passes<2 || Math.abs(mark.y-area.floorY)>.3) continue
+      const u=cell(mark.x),v=cell(mark.z),key=key2(u,v)
+      if(area.cells.has(key) && !existing.has(key))
+        floorTiles.push({kind:'floor',u,v,plane:area.floorY})
+    }
+    if(!floorTiles.length) return room
+    return {...room,cells:area.cells,sealed:true,durable:true,
+      floor:{y:area.floorY,count:floorTiles.length,tiles:floorTiles},
+      roof:{...room.roof,count:Math.max(1,room.roof.count),y:area.roofY}}
+  }
+
+  areaSnapshot() {
+    return this.areas.map(a=>({...a,cells:[...a.cells]}))
+  }
+
+  restoreAreas(areas=[]) {
+    if(!Array.isArray(areas)) return
+    this.areas=areas.slice(0,12).filter(a=>Number.isFinite(a?.floorY) && Number.isFinite(a.roofY) &&
+      Array.isArray(a.cells) && a.cells.length<=3600).map(a=>({...a,cells:new Set(a.cells)}))
   }
 
   snapshot() {
@@ -128,7 +177,7 @@ export class RoomMap {
     this.changed++
   }
 
-  integrate(eye, samples, measure) {
+  integrate(eye, samples, measure,repair=false) {
     this.scan++
     const hits = new Map()
     for (const sample of samples) {
@@ -171,7 +220,8 @@ export class RoomMap {
       tile.plane += (sum/count-tile.plane) * (tile.seen ? .26 : 1)
       tile.seen++
       tile.last=this.scan
-      const verified = tile.seen>=4 && (distance(tile.from,eye)>.075 || tile.seen>=9)
+      const minimum=repair?7:4
+      const verified=tile.seen>=minimum && (distance(tile.from,eye)>.075 || tile.seen>=minimum+5)
       if (verified) {
         tile.confirmed=true
         this.changed++
@@ -196,7 +246,7 @@ export class RoomMap {
       const {depth,expected} = observed
       if (depth > expected+Math.max(.26,expected*.065)) {
         tile.misses++
-        if (tile.misses>=4) {
+        if (tile.misses>=(repair?7:4)) {
           this.tiles.delete(key)
           if (tile.confirmed) this.changed++
         }
@@ -209,6 +259,7 @@ export class RoomMap {
   }
 
   survey(eye, tiles = this.confirmed()) {
+    const known=this.knownArea(eye)
     const band = (kind,min,max) => {
       const bands = new Map()
       for (const tile of tiles) {
@@ -221,6 +272,11 @@ export class RoomMap {
         bands.set(band,pile)
       }
       const ranked=[...bands.values()].sort((a,b)=>b.length-a.length)
+      if(known) {
+        const height=kind==='floor'?known.floorY:known.roofY
+        const stable=ranked.flatMap(pile=>pile.filter(tile=>Math.abs(tile.plane-height)<.20))
+        if(stable.length>=4) return {count:stable.length,y:height,tiles:stable}
+      }
       let selected=ranked[0]??[]
       if(kind==='floor') {
         // A tabletop can dominate the depth image. Prefer a substantial
