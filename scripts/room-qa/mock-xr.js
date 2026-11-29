@@ -20,7 +20,9 @@
    ref.getOffsetReferenceSpace=({position:p,orientation:q})=>{
      if(window.mockRoom) window.mockRoom.offsets++
      const offset=rotate([p.x,p.y,p.z],yaw)
-     return referenceSpace(position.map((v,i)=>v+offset[i]),yaw+2*Math.atan2(q.y,q.w))
+     const next=referenceSpace(position.map((v,i)=>v+offset[i]),yaw+2*Math.atan2(q.y,q.w))
+     window.mockRoom.lastOffset=next
+     return next
    }
    return ref
  }

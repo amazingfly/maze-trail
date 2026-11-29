@@ -86,3 +86,23 @@ button:focus-visible,.button:focus-visible { outline:2px solid #f9f1c1; outline-
 #guardian { display:flex; align-items:center; gap:8px; background:#341c23eb; color:#ffd499; padding:6px 10px;
   border:1px solid #c7835f; border-radius:9px; font-size:.79rem; }
 #guardian progress { width:min(27vw,135px); accent-color:#fa754e; }
+
+#landmark-panel { position:absolute; z-index:3; inset:0; margin:auto; width:min(90vw,24rem); height:fit-content;
+  max-height:88%; overflow:auto; display:grid; gap:8px; padding:18px; pointer-events:auto;
+  background:#142f26fa; border:1px solid #a7c18b; border-radius:16px; }
+#landmark-panel h2,#landmark-panel p { margin:0; }
+#landmark-panel p { font-size:.86rem; line-height:1.4; }
+#landmark-panel input,#landmark-panel select { min-height:40px; padding:5px 8px; font:inherit; }
+#landmark-panel label { margin-top:5px; font-weight:700; }
+#landmark-note:empty { display:none; }
+#landmark-panel:not([hidden]) ~ .session-bottom { visibility:hidden; }
+@media(max-width:420px) { .session-top { gap:4px; padding-inline:6px; } .session-top button { padding-inline:8px; } }
+@media(max-width:420px) {
+  .session-top { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; }
+  .session-top .scanner { grid-area:1 / 1; max-width:100%; justify-self:start; }
+  #landmarks { grid-area:2 / 1; justify-self:start; }
+  #camera-view { grid-area:1 / 2; }
+  #sound { grid-area:1 / 3; }
+  #end-room { grid-area:1 / 4; }
+  .inventory { flex-wrap:wrap; gap:3px 8px; }
+}

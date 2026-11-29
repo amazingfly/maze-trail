@@ -8,7 +8,7 @@
   <title>Room Expedition · Maze Trail</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./room.css?v=7">
+  <link rel="stylesheet" href="./room.css?v=8">
 </head>
 <body>
   <canvas id="ar-canvas" aria-hidden="true" hidden></canvas>
@@ -41,6 +41,7 @@
           <span class="tags" aria-label="Dinosaurs zapped">✦ <b id="tag-count">0</b></span>
         </div>
       </div>
+      <button id="landmarks" type="button" aria-expanded="false" aria-controls="landmark-panel">Landmarks</button>
       <button id="camera-view" type="button" aria-pressed="false">Camera</button>
       <button id="sound" type="button" aria-label="Mute sounds" aria-pressed="false">
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
@@ -49,6 +50,18 @@
       </button>
       <button id="end-room" type="button">Exit</button>
     </div>
+    <section id="landmark-panel" aria-labelledby="landmark-heading" hidden>
+      <h2 id="landmark-heading">Expedition landmarks</h2>
+      <p>Pick a spot beside a speaker or doorway. Face something easy to remember. On your next visit, hold the phone at the same height and face the same way.</p>
+      <label for="known-landmark">Return to a saved spot</label>
+      <select id="known-landmark"></select>
+      <button id="align-landmark" type="button">I’m here · realign</button>
+      <label for="landmark-name">Mark this spot</label>
+      <input id="landmark-name" maxlength="32" placeholder="e.g. Kitchen speaker" autocomplete="off">
+      <button id="save-landmark" type="button">Save landmark</button>
+      <p id="landmark-note" role="status"></p>
+      <button id="close-landmarks" type="button">Back to game</button>
+    </section>
     <div class="crosshair" aria-hidden="true"></div>
     <div class="session-bottom">
       <div id="guardian" hidden><strong>Portal guardian</strong><progress max="6" value="6" aria-label="Guardian health"></progress></div>
@@ -62,6 +75,6 @@
       </div>
     </div>
   </section>
-  <script type="module" src="./room-mode.mjs?v=15"></script>
+  <script type="module" src="./room-mode.mjs?v=16"></script>
 </body>
 </html>

@@ -19,7 +19,7 @@ Open `http://localhost:8000/` for the example or `http://localhost:8000/maze/mz1
 
 ## Room Expedition
 
-Compatible Android phones open the camera-based game from the 3D hub. Start in the mist and explore as the phone maps your surroundings. Zap pocket dinosaurs on newly revealed floor. Enclosing a room unlocks black crystals for opening views through its walls. [Room Expedition controls and mapping](docs/room-expedition.md)
+Compatible Android phones open the camera-based game from the 3D hub. Start in the mist and explore as the phone maps your surroundings. Zap pocket dinosaurs on newly revealed floor. Mapped floor can host a hatchling rescue, and discovering a wall unlocks black crystals. Optional landmarks let you realign at a familiar spot. [Room Expedition controls and mapping](docs/room-expedition.md)
 
 ## GitHub Pages
 

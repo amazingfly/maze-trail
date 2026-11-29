@@ -24,12 +24,12 @@ function newMaterial(scene,name,tint,glow=0) {
 }
 
 export function rescueSites(room,eye,look,round) {
-  if(!room.durable) return null
+  if(!room.durable && !room.playCells) return null
   const candidates=[...floorRoutes(room,eye).values()].filter(p=>distance(p,eye)>.72 && distance(p,eye)<4.2)
   const clearance=p=>[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]
     .filter(([u,v])=>{
       const k=(p.u+u)+':'+(p.v+v)
-      return room.cells.has(k) && !room.barrier?.has(k) && !room.obstacles?.has(k)
+      return (room.playCells??room.cells).has(k) && !room.barrier?.has(k) && !room.obstacles?.has(k)
     }).length
   const score=p=>((p.x-eye.x)*look.x+(p.z-eye.z)*look.z)/distance(p,eye)-Math.abs(distance(p,eye)-1.5)*.42
   const front=candidates.sort((a,b)=>score(b)-score(a))
@@ -205,7 +205,7 @@ export class RoomRescue {
 
   update(dt,show,playing,room,eye,look) {
     this.room=room
-    this.visible=!!show && !!room.durable
+    this.visible=!!show && !!(room.durable || room.playCells)
     this.root?.setEnabled(this.visible)
     if(!this.visible || !playing) return
     this.time+=dt

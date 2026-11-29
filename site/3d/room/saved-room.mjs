@@ -1,9 +1,15 @@
 const storageKey='room-expedition-map-v1'
 
+export function readLandmarks(saved) {
+  if(!Array.isArray(saved.landmarks)) return []
+  return saved.landmarks.slice(0,8).filter(p=>typeof p?.name==='string' && p.name.trim() &&
+    ['x','y','z','yaw'].every(k=>Number.isFinite(p[k])))
+}
+
 export function readRoom() {
   try {
     const saved=JSON.parse(localStorage.getItem(storageKey))
-    if(saved?.tiles?.length>=24 && saved.tiles.length<=12500 &&
+    if(Array.isArray(saved?.tiles) && (saved.tiles.length>=24 || readLandmarks(saved).length) && saved.tiles.length<=12500 &&
       ['x','y','z','yaw'].every(k=>Number.isFinite(saved.origin?.[k]))) return saved
   } catch {}
   return null
@@ -11,9 +17,9 @@ export function readRoom() {
 
 export function writeRoom(map,origin) {
   const tiles=map.snapshot()
-  if(!origin || tiles.length<24) return null
+  if(!origin || (tiles.length<24 && !map.landmarks.length)) return null
   try {
-    const saved={tiles,origin,trail:map.trailSnapshot(),areas:map.areaSnapshot()}
+    const saved={tiles,origin,landmarks:map.landmarks,trail:map.trailSnapshot(),areas:map.areaSnapshot()}
     localStorage.setItem(storageKey,JSON.stringify(saved))
     return saved
   } catch { return null }

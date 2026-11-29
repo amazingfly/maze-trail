@@ -47,6 +47,7 @@ export class RoomMap {
   trailVersion = 0
   areas = []
   areaVersion = 0
+  landmarks = []
 
   breakTrail() { this.lastWalk=null }
 
@@ -220,8 +221,10 @@ export class RoomMap {
       tile.plane += (sum/count-tile.plane) * (tile.seen ? .26 : 1)
       tile.seen++
       tile.last=this.scan
-      const minimum=repair?7:4
-      const verified=tile.seen>=minimum && (distance(tile.from,eye)>.075 || tile.seen>=minimum+5)
+      // Two dense observations can place scenery even if the player only turns.
+      // Sparse depth and repairs inside an established room need more evidence.
+      const minimum=repair?5:count>=3?2:4
+      const verified=tile.seen>=minimum && (count>=3 || distance(tile.from,eye)>.075 || tile.seen>=minimum+2)
       if (verified) {
         tile.confirmed=true
         this.changed++

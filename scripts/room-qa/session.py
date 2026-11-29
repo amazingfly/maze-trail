@@ -4,7 +4,7 @@ import os
 import shutil
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 ap = argparse.ArgumentParser()
 ap.add_argument("url",help="Built room/ URL, local or deployed")
@@ -52,7 +52,7 @@ with sync_playwright() as pw:
     page.evaluate("mockRoom.wallOnly(false);mockRoom.aim(0,-1.04)")
     page.wait_for_function("mistLevels()[0]<30 && mistLevels()[1]>150")
     page.locator("#phaser:enabled").wait_for()
-    assert page.locator("#charge").is_hidden()
+    if "view=camera" in args.url: assert page.locator("#charge").is_hidden()
     page.wait_for_function("document.getElementById('ar-ui').dataset.armed==='true'")
     page.wait_for_function("mockRoom.snapshot()>2000")
     page.screenshot(path=str(args.output/"partial-floor.png"))
@@ -123,7 +123,11 @@ with sync_playwright() as pw:
         if int(page.locator("#tag-count").inner_text()): break
         find_target()
     assert int(page.locator("#tag-count").inner_text())==1,"Touch did not land a single assisted shot"
-    assert page.locator("#charge").is_hidden(),"A partial room unlocked black crystals"
+    if "view=camera" in args.url:
+        assert page.locator("#charge").is_hidden()
+    else:
+        page.locator("#charge").wait_for()
+        assert page.locator("#ar-ui").get_attribute("data-world")=="false"
     print("Tapped a dinosaur before mapping the ceiling or enclosing the room.",flush=True)
     capture("after-shot")
     page.evaluate("mockRoom.pause(true)")
@@ -163,8 +167,13 @@ with sync_playwright() as pw:
     for yaw,pitch in [(yaw,pitch) for pitch in [-.06,-.20,.13]
                       for yaw in [.07,.18,-.22,.43,1.45,-1.18,2.9]]:
         page.evaluate("([yaw,pitch])=>mockRoom.aim(yaw,pitch,[.08,1.53,.05])",[yaw,pitch])
-        page.wait_for_timeout(260)
-        if page.locator("#exterior").is_enabled(): break
+        # Let XR consume the new pose before testing its aimed-wall state.
+        page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+        try:
+            page.wait_for_function("!document.querySelector('#exterior').disabled",timeout=900)
+            break
+        except PlaywrightTimeout:
+            continue
     assert page.locator("#exterior").is_enabled(),page.locator("#ar-ui").inner_text()
     page.locator("#exterior").tap(timeout=6000)
     page.locator("#charge:enabled").tap()
@@ -223,6 +232,9 @@ with sync_playwright() as pw:
     assert max(b["y"] for b in boxes)-min(b["y"] for b in boxes)<2
     assert all(0<=b["x"] and b["x"]+b["width"]<=321 for b in boxes)
     capture("compact-hud")
+    # Rescan can now commit a replacement map within two depth scans. Keep
+    # the completed expedition for the independent saved-room restore test.
+    completed_map = page.evaluate("localStorage.getItem('room-expedition-map-v1')")
     page.evaluate("mockRoom.depth(false)")
     page.get_by_role("button",name="Rescan",exact=True).tap()
     assert page.locator("#tag-count").inner_text()=="0" and page.locator("#phaser").is_disabled()
@@ -233,11 +245,12 @@ with sync_playwright() as pw:
     page.locator("#begin:enabled").wait_for()
     assert not errors,errors
     print("Tracking interruption, stale depth, recovery, rescan and exit passed.",flush=True)
+    page.evaluate("saved=>localStorage.setItem('room-expedition-map-v1',saved)", completed_map)
     page.reload()
     page.locator("#resume").wait_for()
     page.evaluate("mockRoom.origin();mockRoom.aim(0,-.48)")
     page.locator("#resume").tap()
-    page.get_by_text("Saved room restored.",exact=False).wait_for()
+    page.wait_for_function("document.querySelector('#ar-ui').dataset.mapSource==='saved'")
     page.locator("#phaser:enabled").wait_for()
     capture("restored-room")
     if "view=camera" not in args.url:
