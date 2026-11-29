@@ -40,7 +40,7 @@ button:focus-visible,.button:focus-visible { outline:2px solid #f9f1c1; outline-
 #ar-ui[data-target=true] .crosshair { width:16px; height:16px; border-color:#efccff; background:#9f59ab63; }
 #ar-ui[data-tracking=false] .crosshair { opacity:.28; }
 @media (max-width:370px) { .session-actions button { padding-inline:7px; } }
-#phaser { position:absolute; inset:0; width:100%; height:100%; border:0; border-radius:0; padding:0; background:transparent; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+#phaser { position:absolute; inset:0; width:100%; height:100%; border:0; border-radius:0; padding:0; background:transparent; touch-action:none; -webkit-tap-highlight-color:transparent; }
 #ar-ui #phaser:disabled { pointer-events:none; }
 #shield-hit { position:absolute; inset:0; opacity:0; pointer-events:none;
   background:radial-gradient(ellipse at 50% 46%,#ff3d2c16 21%,#eb272950 52%,#bc1616b0 77%,#740c19 100%); }
@@ -79,3 +79,10 @@ button:focus-visible,.button:focus-visible { outline:2px solid #f9f1c1; outline-
 #ar-ui[data-rescue=true] .rescued { display:inline; }
 #rescue-objective { margin:0; padding:5px 10px; background:#10352fef; border:1px solid #77e2cb99;
   border-radius:8px; color:#b6ffe9; text-align:center; font-size:.81rem; font-weight:700; }
+
+#hit-spatter { position:absolute; inset:0; width:100%; height:100%; opacity:0; pointer-events:none; }
+#ar-ui[data-camera=true] #hit-spatter { visibility:hidden; }
+#weapon[aria-pressed=true] { background:#762f20; border-color:#ffb575; color:#ffe1a7; }
+#guardian { display:flex; align-items:center; gap:8px; background:#341c23eb; color:#ffd499; padding:6px 10px;
+  border:1px solid #c7835f; border-radius:9px; font-size:.79rem; }
+#guardian progress { width:min(27vw,135px); accent-color:#fa754e; }

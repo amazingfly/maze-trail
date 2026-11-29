@@ -3,7 +3,7 @@ window.renderSounds=renderSounds
 import { Engine } from '@babylonjs/core/Engines/engine.js'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { Color4 } from '@babylonjs/core/Maths/math.color.js'
-import { floorRoutes } from '../../site/3d/room/encounters.mjs'
+import { Encounters, floorRoutes, targetHeight } from '../../site/3d/room/encounters.mjs'
 import { RoomRescue } from '../../site/3d/room/room-rescue.mjs'
 import { RoomMap, surfaceSample, TILE } from '../../site/3d/room/room-map.mjs'
 import { RoomWorld } from '../../site/3d/room/room-world.mjs'
@@ -90,7 +90,19 @@ window.renderPose=async name=>{
           tick(above(gate),100)
           if(finishes || quest.finishedAt) throw new Error('Rescued without the key')
           tick(above(quest.gem))
-          if(!quest.gemHeld || !gate.light.isEnabled()) throw new Error('Portal did not open')
+          if(!quest.gemHeld || gate.light.isEnabled()) throw new Error('The key bypassed the guardian')
+          const enemies=new Encounters(type=>{if(type==='bossDefeated') quest.defeatBoss()},()=>.37)
+          const origin=above(quest.gem)
+          enemies.survey(room,origin,map.confirmed())
+          if(!enemies.spawn(origin,look,true)) throw new Error('Guardian could not spawn')
+          const boss=enemies.actors[0]
+          const aim=new Vector3(boss.x-origin.x,boss.y+targetHeight(boss)-origin.y,boss.z-origin.z).normalize()
+          boss.visible=true
+          boss.state='stalk'
+          for(let i=0;i<5;i++) enemies.shoot(origin,aim,i*.3)
+          if(gate.light.isEnabled()) throw new Error('Guardian fell too early')
+          enemies.shoot(origin,aim,1.5)
+          if(!gate.light.isEnabled()) throw new Error('Defeating the guardian did not open the portal')
           if(name==='rescue-gate') cameraAt(gate)
           else {
             tick(above(gate),180)
@@ -135,11 +147,23 @@ window.renderPose=async name=>{
     camera.position.set(1.06,1.19,-.32)
     camera.setTarget(new Vector3(a.x,.13,a.z))
   }
+  if(name==='guardian') b.boss=true
   for(const d of actors) view.event('spawn',d)
   if(ground) view.event('crack',a)
   if(name==='ground-debris') view.event('break',a)
   if(name==='warning' || name==='breach') view.event('crack',b)
   if(name==='breach') {b.state='stalk';view.event('break',b)}
+  if(name==='guardian') {
+    b.boss=true;b.state='warn';b.age=.72
+    camera.setTarget(new Vector3(b.x,.55,b.z))
+  }
+  if(name==='burning') {a.burnTime=.7;camera.setTarget(new Vector3(a.x,.40,a.z))}
+  if(name==='flamethrower') {
+    const item=view.launcher(new Vector3(-.52,.51,.88))
+    item.rotation.y=-.63
+    camera.setTarget(new Vector3(-.10,.38,.88))
+    view.throwFlame(eye,new Vector3(.14,-.48,.86).normalize())
+  }
   if(name==='vapor') {
     view.draw(actors,0,1,true)
     view.event('shot',a,eye,look)

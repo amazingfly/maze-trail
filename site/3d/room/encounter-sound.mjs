@@ -27,6 +27,19 @@ const cues={
     ['triangle',233,408,.17,.39,0,.023],['sawtooth',354,104,.47,.24,.10,.030],
     ['sine',130,57,.44,.26,.038,.028],['triangle',510,175,.40,.21,.115,.020],
     ['noise',2050,275,.54,.42,.062,.032],['triangle',210,120,.23,.18,.33,.022]],
+  flame:[
+    ['noise',1420,540,.26,.36,0,.013],['triangle',124,68,.21,.12,0,.018]],
+  ignite:[
+    ['noise',3100,740,.24,.36,0,.008],['sawtooth',700,1130,.16,.20,0,.012],
+    ['triangle',1150,580,.28,.27,.10,.028]],
+  burnCry:[
+    ['sawtooth',790,1460,.16,.20,0,.012],['triangle',1310,500,.36,.30,.094,.018],
+    ['noise',3900,1330,.33,.21,.04,.025]],
+  burnOut:[
+    ['noise',1770,180,.41,.31,0,.035],['triangle',154,67,.31,.14,0,.041]],
+  bossRoar:[
+    ['triangle',172,85,.64,.40,0,.042],['sawtooth',243,103,.69,.21,.08,.073],
+    ['noise',1220,158,.79,.40,.04,.058],['triangle',204,122,.24,.19,.36,.039]],
   raptorHit:[
     ['noise',4500,430,.23,.44,0,.006],['triangle',680,178,.26,.30,.016,.010],
     ['sine',145,46,.30,.25,.018,.010],['noise',2600,530,.17,.21,.072,.007]],
@@ -39,7 +52,7 @@ export function encounterSound(audio,type,kind,pan=0,distance=1,variation=Math.r
   const name=title?(kind??'raptor')+title:type
   const layers=cues[name]
   if(!layers) return
-  const pitch=.88+variation*.24, gain=1/(1+.21*Math.max(0,distance-.6))
+  const pitch=(.88+variation*.24)*(kind==='domer' && /^(ignite|burnCry)$/.test(type)?.67:1), gain=1/(1+.21*Math.max(0,distance-.6))
   for(const [wave,from,to,time,level,delay,attack] of layers)
     audio.voice({start:from*pitch,end:to*pitch,time,gain:level*gain,delay,attack,pan,
       type:wave==='noise'?'sine':wave,noise:wave==='noise'})

@@ -85,3 +85,48 @@ assert.ok(spawnChance(20)>spawnChance(5))
 assert.equal(spawnChance(60),.99)
 assert.equal(spawnChance(65),1)
 console.log('Passed spawn probability curve, both burrow surfaces, and capacity timer pause.')
+
+function combat(boss=false) {
+  const localEvents=[]
+  const battle=new Encounters(type=>localEvents.push(type),()=>.37)
+  battle.survey(room,eye,[])
+  assert.ok(battle.spawn(eye,look,boss))
+  const target=battle.actors[0]
+  target.state='stalk'
+  target.visible=true
+  const aim={x:target.x-eye.x,y:target.y+(boss?.58:.27)-eye.y,z:target.z-eye.z}
+  const length=Math.hypot(aim.x,aim.y,aim.z)
+  for(const k of ['x','y','z']) aim[k]/=length
+  battle.spawnAge=-60
+  return {battle,target,aim,localEvents}
+}
+{
+  const {battle,target,aim,localEvents}=combat()
+  target.hidden=true
+  battle.flame(eye,aim,.5)
+  assert.equal(target.burnTime,0,'flame cannot ignite hidden enemies')
+  target.hidden=false
+  battle.flame(eye,aim,.49)
+  assert.ok(battle.actors.includes(target) && target.burnTime>0)
+  battle.flame(eye,aim,.01)
+  assert.ok(!battle.actors.includes(target) && localEvents.includes('burnOut'))
+}
+{
+  const {battle,target,aim,localEvents}=combat()
+  battle.flame(eye,aim,.04)
+  for(let i=0;i<19;i++) battle.step(.1,eye,look)
+  assert.ok(battle.actors.includes(target) && localEvents.includes('burnCry'))
+  battle.step(.10,eye,look)
+  assert.ok(!battle.actors.includes(target))
+}
+{
+  const {battle,target,aim,localEvents}=combat(true)
+  for(let i=0;i<5;i++) battle.shoot(eye,aim,i*.30)
+  assert.equal(target.hp,1)
+  assert.ok(!localEvents.includes('bossDefeated'))
+  battle.shoot(eye,aim,1.5)
+  assert.ok(localEvents.includes('bossDefeated') && !battle.actors.includes(target))
+}
+assert.ok(Math.abs(spawnChance(2,2)-spawnChance(2)*2)<.000001)
+assert.equal(spawnChance(60,2),1)
+console.log('Passed direct flame, lingering burn, guardian damage and doubled spawn probability.')

@@ -75,6 +75,8 @@ export class RoomRescue {
     this.routeKey=null
     this.routeAt=0
     this.gemHeld=false
+    this.bossDefeated=false
+    this.bossHealth=6
     this.finishedAt=0
     this.time=0
     this.visible=false
@@ -153,6 +155,7 @@ export class RoomRescue {
   progress() {
     if(!this.baby) return ''
     if(this.finishedAt) return 'Hatchling rescued!'
+    if(this.gemHeld && !this.bossDefeated) return 'Defeat the portal guardian'
     if(!this.baby.following) return this.gemHeld?'Find the hatchling':'Find the hatchling and key'
     return this.gemHeld?'Lead the hatchling to the gate':'Find the turquoise key'
   }
@@ -182,12 +185,18 @@ export class RoomRescue {
       this.gemHeld=true
       this.world.burst(this.gem.mesh.position,15,1.3,performance.now()/1000)
       this.gem.mesh.setEnabled(false)
-      this.gate.light.setEnabled(true)
       this.audio.play('collect',{volume:.78})
-      this.notify('Portal open. Lead the hatchling through.')
+      this.notify('The portal key woke a guardian!')
       return true
     }
     return false
+  }
+
+  defeatBoss() {
+    if(!this.gemHeld || this.bossDefeated) return
+    this.bossDefeated=true
+    this.gate.light.setEnabled(true)
+    this.notify('Portal open. Lead the hatchling through.')
   }
 
   call(eye,look) {
@@ -221,7 +230,7 @@ export class RoomRescue {
       return
     }
     this.interact(eye)
-    if(baby.following && this.gemHeld && distance(eye,gate)<.62 && distance(baby,gate)<1.08) {
+    if(baby.following && this.bossDefeated && distance(eye,gate)<.62 && distance(baby,gate)<1.08) {
       this.finishedAt=this.time+1.1
       baby.model.root.setEnabled(false)
       this.world.burst(new Vector3(gate.x,gate.y+.5,gate.z),25,1.9,performance.now()/1000)

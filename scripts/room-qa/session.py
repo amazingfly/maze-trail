@@ -73,12 +73,12 @@ with sync_playwright() as pw:
         raise AssertionError("Visible target did not enter the reticle")
     if args.shield:
         page.evaluate("""() => {
-          const shield=document.getElementById('shield-hit'), scars=document.getElementById('shield-scars')
+          const shield=document.getElementById('shield-hit'), scars=document.getElementById('shield-scars'), spatter=document.getElementById('hit-spatter')
           function watch() {
             if(shield.getAnimations().length && Number(getComputedStyle(shield).opacity)>.20) {
               mockRoom.snapshot()
               // Hold the first actual hit frame for the screenshot.
-              for(const a of [...shield.getAnimations(),...scars.getAnimations()]) a.pause()
+              for(const a of [...shield.getAnimations(),...scars.getAnimations(),...spatter.getAnimations()]) a.pause()
               return
             }
             requestAnimationFrame(watch)
@@ -98,6 +98,12 @@ with sync_playwright() as pw:
           if(!fade || fade.effect.getTiming().duration<2600 || !scars.dataset.kind)
             throw new Error('Missing attack marks or slow fade')
           fade.currentTime=1300
+          const spatter=document.getElementById('hit-spatter')
+          const [drops]=spatter.getAnimations()
+          if(!drops || drops.effect.getTiming().duration<3500 ||
+            !spatter.getContext('2d').getImageData(0,0,360,640).data.some((value,i)=>i%4===3 && value>128))
+            throw new Error('Missing lasting red spatter')
+          drops.currentTime=1300
           mockRoom.snapshot()
         }""")
         assert float(page.locator("#shield-scars").evaluate("e=>getComputedStyle(e).opacity"))>.08
@@ -105,6 +111,7 @@ with sync_playwright() as pw:
         page.evaluate("""() => {
           const [fade]=document.getElementById('shield-scars').getAnimations()
           fade.finish()
+          document.getElementById('hit-spatter').getAnimations().forEach(animation=>animation.finish())
         }""")
         assert float(page.locator("#shield-scars").evaluate("e=>getComputedStyle(e).opacity"))==0
     find_target()

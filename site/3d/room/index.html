@@ -8,7 +8,7 @@
   <title>Room Expedition · Maze Trail</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./room.css?v=6">
+  <link rel="stylesheet" href="./room.css?v=7">
 </head>
 <body>
   <canvas id="ar-canvas" aria-hidden="true" hidden></canvas>
@@ -30,6 +30,7 @@
     <canvas id="discovery-fog" aria-hidden="true"></canvas>
     <button type="button" id="phaser" aria-label="Fire phaser" disabled></button>
     <div id="shield-hit" aria-hidden="true"></div>
+    <canvas id="hit-spatter" width="360" height="640" aria-hidden="true"></canvas>
     <div id="shield-scars" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="session-top">
       <div class="scanner">
@@ -50,6 +51,8 @@
     </div>
     <div class="crosshair" aria-hidden="true"></div>
     <div class="session-bottom">
+      <div id="guardian" hidden><strong>Portal guardian</strong><progress max="6" value="6" aria-label="Guardian health"></progress></div>
+      <button id="weapon" type="button" aria-pressed="false" hidden>Flamethrower</button>
       <p id="rescue-objective" hidden></p>
       <p id="report" role="status"></p>
       <div class="session-actions">
@@ -59,6 +62,6 @@
       </div>
     </div>
   </section>
-  <script type="module" src="./room-mode.mjs?v=13"></script>
+  <script type="module" src="./room-mode.mjs?v=14"></script>
 </body>
 </html>

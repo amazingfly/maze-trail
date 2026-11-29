@@ -8,7 +8,7 @@ import { readRoom, writeRoom, cameraOrigin, roomOffset, matchesRoom } from './sa
 import { mergeRecoveredTiles, recoveryTransform } from './map-recovery.mjs'
 import { DiscoveryFog } from './discovery-fog.mjs'
 import { depthFrame } from './depth.mjs'
-import { Encounters, autoAim } from './encounters.mjs'
+import { Encounters, autoAim, targetHeight } from './encounters.mjs'
 import { EncounterView } from './encounter-view.mjs'
 import { encounterSound, soundPan } from './encounter-sound.mjs'
 import { JungleAudio } from '../sound.mjs'
@@ -19,6 +19,15 @@ const begin=id('begin'), ar=id('ar-ui'), canvas=id('ar-canvas')
 const setup=id('room-start'), message=id('room-message'), state=id('scan-state')
 const action=id('charge'), exterior=id('exterior'), report=id('report')
 const rescueLabel=id('rescue-objective'), rescuedLabel=id('rescued-count')
+const weapon=id('weapon'), guardian=id('guardian'), guardianHealth=guardian.querySelector('progress')
+const spatter=id('hit-spatter')
+let launcher=null, flameUnlocked=false, flameSelected=false, trigger=null, nextFlame=0, nextFlameSound=0, guardianRetry=0
+weapon.addEventListener('click',()=>{
+  flameSelected=!flameSelected
+  trigger=null
+  updateControls()
+  announce(flameSelected?'Hold the screen to spray fire.':'Tap to fire the phaser.')
+})
 const fog=new DiscoveryFog(id('discovery-fog'))
 const audio=new JungleAudio()
 const maximumOpenings=6
@@ -254,6 +263,12 @@ function onEncounter(type,actor,direction) {
     pan=soundPan(look,dx,dz)
   }
   encounterSound(audio,type,actor?.kind,type==='shot'?0:type==='hit'?pan*.45:pan,type==='shot'?0:distance)
+  if(type==='bossRoar') {
+    if(rescue) actor.hp=rescue.bossHealth
+    announce('Portal guardian · keep aiming!')
+  }
+  if(type==='bossWound' && rescue) rescue.bossHealth=actor.hp
+  if(type==='bossDefeated') rescue?.defeatBoss()
   if(type==='hit') {
     clearHit()
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -265,31 +280,109 @@ function onEncounter(type,actor,direction) {
     scars.style.setProperty('--impact-turn',(pan*18-12)+'deg')
     scars.animate([{opacity:0},{opacity:reduced?.42:.93,offset:.07},
       {opacity:reduced?.22:.62,offset:.37},{opacity:0}],{duration:2850,easing:'ease-out'})
+    paintSpatter(pan,reduced)
     announce('Shield hit · keep zapping!')
   }
   if(type==='spawn' && actor.id===1) announce('Look near the floor. Tap a dinosaur to zap it.')
-  if(type==='vapor') {
+  if(type==='vapor' || type==='burnOut') {
     tally.textContent=encounter.score
-    announce('Dinosaur zapped!')
+    if(!actor.boss) announce(type==='vapor'?'Dinosaur zapped!':'Dinosaur burned!')
   }
 }
+function aimAt(pixel) {
+  if(!pixel || !inverseProjection || !cameraWorld) return look
+  const rect=field.getBoundingClientRect()
+  const x=2*(pixel.clientX-rect.left)/rect.width-1,y=1-2*(pixel.clientY-rect.top)/rect.height
+  const local=Vector3.TransformCoordinates(new Vector3(x,y,-1),inverseProjection)
+  return Vector3.TransformNormal(local,cameraWorld).normalize()
+}
+
+function claimLauncher(dir) {
+  if(!launcher || !immersive || !room.durable || recovery) return false
+  const delta=launcher.position.subtract(eye)
+  const range=delta.length()
+  if(Math.hypot(delta.x,delta.z)>.52 && !(dir && range<2.3 && range>.02 && Vector3.Dot(dir,delta)/range>.944)) return false
+  launcher.dispose()
+  launcher=null
+  flameUnlocked=flameSelected=true
+  audio.play('collect',{volume:.94})
+  announce('Flamethrower ready. Hold the screen to fire.')
+  updateControls()
+  return true
+}
+
 function firePhaser(event) {
   if(!active || cameraOnly || !tracking || !fresh || !eye) return
-  let dir=look
-  if(event?.detail && inverseProjection && cameraWorld) {
-    const rect=field.getBoundingClientRect()
-    const x=2*(event.clientX-rect.left)/rect.width-1,y=1-2*(event.clientY-rect.top)/rect.height
-    const local=Vector3.TransformCoordinates(new Vector3(x,y,-1),inverseProjection)
-    dir=Vector3.TransformNormal(local,cameraWorld).normalize()
-  }
-  if(recovery || !rescue?.interact(eye,dir)) encounter.shoot(eye,dir,performance.now()/1000)
+  const dir=aimAt(event?.detail?event:null)
+  if(claimLauncher(dir) || (!recovery && rescue?.interact(eye,dir))) return
+  if(!flameSelected) encounter.shoot(eye,dir,performance.now()/1000)
 }
+
+function paintSpatter(pan,reduced) {
+  const ctx=spatter.getContext('2d')
+  const cx=180+pan*82,cy=295
+  ctx.clearRect(0,0,360,640)
+  for(let i=0;i<34;i++) {
+    const angle=Math.random()*Math.PI*2/3-1.05+(pan>0?0:Math.PI)
+    const distance=19+Math.random()*155
+    const radius=1+Math.random()**2*8
+    const x=cx+Math.cos(angle)*distance, y=cy+Math.sin(angle)*distance*1.34
+    ctx.fillStyle=['#7b091ddd','#b21426df','#dd2738e5','#5d0a23ce'][i%4]
+    ctx.beginPath()
+    ctx.ellipse(x,y,radius*(.75+distance*.006),radius,angle,0,Math.PI*2)
+    ctx.fill()
+    if(i%7===0) {
+      ctx.lineWidth=Math.max(1,radius*.43)
+      ctx.lineCap='round'
+      ctx.strokeStyle=ctx.fillStyle
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-1,y+radius*3);ctx.stroke()
+    }
+  }
+  spatter.animate([{opacity:0},{opacity:reduced?.47:.94,offset:.09},
+    {opacity:reduced?.31:.73,offset:.36},{opacity:0}],{duration:3850,easing:'ease-out'})
+}
+
+function updateWeapon(now,dt,playing) {
+  if(!playing) {trigger=null;return}
+  if(rescued && !flameUnlocked && immersive && room.durable && !recovery && !launcher) {
+    const sites=[...encounter.routes.values()].filter(p=>{
+      const d=Math.hypot(p.x-eye.x,p.z-eye.z)
+      return d>.74 && d<2.05
+    })
+    sites.sort((a,b)=>scoreCrystal(b)-scoreCrystal(a))
+    const site=sites[0]
+    if(site) {
+      launcher=creatures.launcher(new Vector3(site.x,site.y+.53,site.z))
+      announce('Find the flamethrower reward in the mapped room.')
+    }
+  }
+  if(launcher) {
+    launcher.rotation.y=now*1.4
+    claimLauncher()
+  }
+  if(!flameSelected || !trigger || !look) return
+  const dir=aimAt(trigger.pixel)
+  encounter.flame(eye,dir,dt)
+  if(now>=nextFlame) {
+    nextFlame=now+.041
+    creatures.throwFlame(eye,dir)
+  }
+  if(now>=nextFlameSound) {
+    nextFlameSound=now+.13
+    encounterSound(audio,'flame',null,0,0)
+  }
+}
+
 function clearHit() {
-  for(const layer of [hits,scars]) for(const animation of layer.getAnimations()) animation.cancel()
+  for(const layer of [hits,scars,spatter]) for(const animation of layer.getAnimations()) animation.cancel()
 }
 
 function resetMap(reason='',keepRescue=false) {
   immersive=false
+  trigger=null
+  launcher?.dispose()
+  launcher=null
+  nextFlame=nextFlameSound=guardianRetry=0
   mappedAt=0
   ar.dataset.world='false'
   world?.setImmersive(false)
@@ -335,6 +428,13 @@ function announce(text) {
 }
 
 function updateControls() {
+  const boss=encounter.actors.find(a=>a.boss)
+  guardian.hidden=!boss || cameraOnly || !tracking || !!recovery
+  if(boss) guardianHealth.value=boss.hp
+  weapon.hidden=!flameUnlocked || cameraOnly
+  weapon.textContent=flameSelected?'Flamethrower · hold':'Phaser · tap'
+  weapon.setAttribute('aria-pressed',String(flameSelected))
+  field.setAttribute('aria-label',flameSelected?'Hold to fire flamethrower':'Fire phaser')
   field.disabled=cameraOnly || !tracking || !fresh
   ar.dataset.armed=String(encounter.enabled || surveyed)
   ar.dataset.rescue=String(worldMode && surveyed)
@@ -408,6 +508,7 @@ function onFrame(frame) {
       fog.hold()
     } else if(previousView) fog.reset()
     previousFrame=null
+    trigger=null
     fresh=false
     field.disabled=true
     if(wasTracking || !!previousView!==!!viewPose || now-lastSurvey>.25) {
@@ -424,7 +525,7 @@ function onFrame(frame) {
   inverseProjection=Matrix.Invert(projection)
   const clip=Matrix.FromArray(view.transform.inverse.matrix).multiply(projection)
   for(const a of encounter.actors) {
-    const p=Vector3.TransformCoordinates(new Vector3(a.x,a.y+.27,a.z),clip)
+    const p=Vector3.TransformCoordinates(new Vector3(a.x,a.y+targetHeight(a),a.z),clip)
     a.inFrame=p.z>0 && p.z<1 && Math.abs(p.x)<1 && Math.abs(p.y)<1
   }
   const currentPose=cameraOrigin(pose.transform)
@@ -465,7 +566,7 @@ function onFrame(frame) {
         lastDepth=now
         currentDepth=scan
         for(const a of encounter.actors) {
-          const seen=scan.measure({x:a.x,y:a.y+.27,z:a.z})
+          const seen=scan.measure({x:a.x,y:a.y+targetHeight(a),z:a.z})
           if(seen) a.hidden=seen.depth<seen.expected-.20
         }
         for (const portal of world.portals) {
@@ -511,7 +612,9 @@ function onFrame(frame) {
   const dt=previousFrame===null?0:Math.min(.10,now-previousFrame)
   previousFrame=now
   const playing=fresh && !cameraOnly
+  encounter.spawnMultiplier=rescued?2:1
   if(playing) encounter.step(dt,eye,look)
+  updateWeapon(now,dt,playing)
   creatures.draw(encounter.actors,playing?dt:0,encounter.time,playing,playing && encounter.enabled)
   wall=surveyed && fresh ? map.wallTarget(eye,look,tiles) : null
   if (wall && world.portals.some(p=>tileInAperture(wall.tile,p))) wall=null
@@ -539,6 +642,11 @@ function onFrame(frame) {
   if(fresh) plantAnchor(frame,now)
   if(rescue) {
     rescue.update(dt,immersive && !cameraOnly && !recovery,playing,room,eye,look)
+    if(playing && room.durable && rescue.gemHeld && !rescue.bossDefeated && !recovery &&
+      now>=guardianRetry && !encounter.actors.some(actor=>actor.boss)) {
+      guardianRetry=now+.5
+      encounter.spawn(eye,look,true)
+    }
     const objective=rescue.progress()
     rescueLabel.hidden=!rescue.visible || !objective
     if(rescueLabel.textContent!==objective) rescueLabel.textContent=objective
@@ -681,6 +789,7 @@ async function enter(restore=false) {
     canvas.hidden=false
     world.clearProgress()
     rescued=0
+    flameUnlocked=flameSelected=false
     rescuedLabel.textContent=0
     resetMap()
     allowSave=!restore
@@ -701,6 +810,7 @@ async function enter(restore=false) {
     engine.runRenderLoop(()=>{
       if (!active) return
       setPresentation(performance.now()/1000)
+      launcher?.setEnabled(immersive && room.durable && !cameraOnly && !recovery)
       if(rescue?.root) {
         const showRescue=immersive && room.durable && !cameraOnly && !recovery
         rescue.root.setEnabled(showRescue)
@@ -735,6 +845,28 @@ async function enter(restore=false) {
 begin.addEventListener('click',()=>enter())
 resume.addEventListener('click',()=>enter(true))
 field.addEventListener('click',firePhaser)
+field.addEventListener('contextmenu',event=>{if(flameSelected) event.preventDefault()})
+field.addEventListener('pointerdown',event=>{
+  if(!flameSelected || field.disabled || event.button!==0 || trigger) return
+  trigger={pointer:event.pointerId,pixel:event}
+  field.setPointerCapture(event.pointerId)
+})
+field.addEventListener('pointermove',event=>{
+  if(trigger?.pointer===event.pointerId) trigger.pixel=event
+})
+for(const event of ['pointerup','pointercancel','lostpointercapture']) {
+  field.addEventListener(event,e=>{if(trigger?.pointer===e.pointerId) trigger=null})
+}
+field.addEventListener('keydown',event=>{
+  if(event.code==='Space' && flameSelected && !field.disabled) {
+    event.preventDefault()
+    trigger??={pointer:null,pixel:null}
+  }
+})
+field.addEventListener('keyup',event=>{
+  if(event.code==='Space' && trigger?.pointer===null) trigger=null
+})
+field.addEventListener('blur',()=>{if(trigger?.pointer===null) trigger=null})
 action.addEventListener('click',useCharge)
 exterior.addEventListener('click',()=>{
   previewMode=!previewMode
