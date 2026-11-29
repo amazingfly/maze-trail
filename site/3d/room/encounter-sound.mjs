@@ -14,26 +14,32 @@ const cues={
     ['noise',2700,190,.40,.43,0,.006],['triangle',155,55,.37,.34,0,.008],
     ['noise',1950,510,.13,.19,.17,.006],['noise',840,230,.16,.16,.29,.008]],
   raptorWarn:[
-    ['noise',2130,790,.31,.22,0,.043],['triangle',410,730,.21,.19,.045,.038],
-    ['triangle',620,460,.16,.14,.23,.018]],
+    ['noise',1670,470,.46,.38,0,.043],['triangle',192,340,.31,.28,.026,.032],
+    ['sawtooth',490,790,.19,.17,.24,.017],['noise',2630,1240,.16,.18,.47,.018]],
   raptorCry:[
-    ['sawtooth',430,970,.13,.16,0,.033],['triangle',930,335,.33,.24,.108,.021],
-    ['sine',1720,720,.25,.095,.13,.032],['triangle',650,365,.18,.12,.27,.019],['noise',3200,940,.31,.15,.09,.031]],
+    ['sawtooth',580,1190,.16,.25,0,.013],['triangle',1070,390,.42,.36,.082,.023],
+    ['sine',2050,810,.27,.16,.104,.019],['triangle',780,295,.25,.22,.26,.020],
+    ['noise',4220,810,.45,.35,.029,.019],['sawtooth',660,270,.19,.12,.32,.013]],
   domerWarn:[
-    ['triangle',167,101,.24,.31,0,.033],['noise',1210,410,.21,.28,.05,.026],
-    ['triangle',207,123,.19,.21,.33,.019]],
+    ['triangle',170,97,.34,.37,0,.035],['noise',1230,350,.31,.33,.05,.028],
+    ['triangle',216,131,.26,.30,.28,.018],['sawtooth',116,82,.19,.14,.37,.028]],
   domerCry:[
-    ['triangle',248,426,.17,.28,0,.028],['sawtooth',384,120,.32,.14,.14,.028],
-    ['sine',553,230,.31,.14,.12,.024],['triangle',193,120,.18,.13,.30,.025],['noise',1910,410,.36,.23,.08,.036]],
-  hit:[
-    ['sine',310,140,.23,.27,0,.012],['triangle',620,275,.22,.13,.018,.013],
-    ['noise',1600,350,.15,.16,0,.010]]
+    ['triangle',233,408,.17,.39,0,.023],['sawtooth',354,104,.47,.24,.10,.030],
+    ['sine',130,57,.44,.26,.038,.028],['triangle',510,175,.40,.21,.115,.020],
+    ['noise',2050,275,.54,.42,.062,.032],['triangle',210,120,.23,.18,.33,.022]],
+  raptorHit:[
+    ['noise',4500,430,.23,.44,0,.006],['triangle',680,178,.26,.30,.016,.010],
+    ['sine',145,46,.30,.25,.018,.010],['noise',2600,530,.17,.21,.072,.007]],
+  domerHit:[
+    ['sine',170,51,.43,.38,0,.009],['triangle',602,155,.30,.32,.012,.010],
+    ['noise',2550,240,.39,.39,.01,.011],['triangle',298,128,.24,.14,.13,.014]]
 }
 export function encounterSound(audio,type,kind,pan=0,distance=1,variation=Math.random()) {
-  const name=type==='warn'||type==='cry'?kind+(type==='warn'?'Warn':'Cry'):type
+  const title={warn:'Warn',cry:'Cry',hit:'Hit'}[type]
+  const name=title?(kind??'raptor')+title:type
   const layers=cues[name]
   if(!layers) return
-  const pitch=.93+variation*.14, gain=1/(1+.21*Math.max(0,distance-.6))
+  const pitch=.88+variation*.24, gain=1/(1+.21*Math.max(0,distance-.6))
   for(const [wave,from,to,time,level,delay,attack] of layers)
     audio.voice({start:from*pitch,end:to*pitch,time,gain:level*gain,delay,attack,pan,
       type:wave==='noise'?'sine':wave,noise:wave==='noise'})

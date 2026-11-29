@@ -8,7 +8,7 @@
   <title>Room Expedition · Maze Trail</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="./room.css?v=5">
+  <link rel="stylesheet" href="./room.css?v=6">
 </head>
 <body>
   <canvas id="ar-canvas" aria-hidden="true" hidden></canvas>
@@ -30,6 +30,7 @@
     <canvas id="discovery-fog" aria-hidden="true"></canvas>
     <button type="button" id="phaser" aria-label="Fire phaser" disabled></button>
     <div id="shield-hit" aria-hidden="true"></div>
+    <div id="shield-scars" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="session-top">
       <div class="scanner">
         <strong id="scan-state">Exploring the mist</strong>
@@ -58,6 +59,6 @@
       </div>
     </div>
   </section>
-  <script type="module" src="./room-mode.mjs?v=12"></script>
+  <script type="module" src="./room-mode.mjs?v=13"></script>
 </body>
 </html>

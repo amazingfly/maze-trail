@@ -2,7 +2,7 @@ import { encounterSound } from '../../site/3d/room/encounter-sound.mjs'
 import { JungleAudio } from '../../site/3d/sound.mjs'
 
 export async function renderSounds() {
-  const names=['shot','raptorWarn','raptorCry','crack','break','domerWarn','domerCry','hit','vapor']
+  const names=['shot','raptorWarn','raptorCry','crack','break','domerWarn','domerCry','raptorHit','domerHit','vapor']
   const rate=24000,spacing=.88
   const ctx=new OfflineAudioContext(2,Math.ceil(rate*(names.length*spacing+.9)),rate)
   const audio=new JungleAudio()
@@ -15,7 +15,7 @@ export async function renderSounds() {
   const metrics=[]
   for(const [i,name] of names.entries()) {
     const kind=name.startsWith('domer')?'domer':'raptor'
-    const cue=name.endsWith('Warn')?'warn':name.endsWith('Cry')?'cry':name
+    const cue=name.endsWith('Warn')?'warn':name.endsWith('Cry')?'cry':name.endsWith('Hit')?'hit':name
     audio.voice=opts=>audio.scheduleVoice({...opts,delay:opts.delay+i*spacing+.03})
     encounterSound(audio,cue,kind,i%2?.56:-.56,1,.50)
   }

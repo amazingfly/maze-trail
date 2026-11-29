@@ -244,7 +244,7 @@ id('sound').addEventListener('click',()=>{
   setSound()
 })
 let creatures, rescue, rescued=0, inverseProjection, cameraWorld, previousFrame, fresh=false
-const field=id('phaser'), hits=id('shield-hit'), tally=id('tag-count')
+const field=id('phaser'), hits=id('shield-hit'), scars=id('shield-scars'), tally=id('tag-count')
 function onEncounter(type,actor,direction) {
   creatures.event(type,actor,eye,direction)
   let pan=0,distance=1
@@ -253,11 +253,18 @@ function onEncounter(type,actor,direction) {
     distance=Math.hypot(dx,dz)
     pan=soundPan(look,dx,dz)
   }
-  encounterSound(audio,type,actor?.kind,type==='shot'||type==='hit'?0:pan,type==='shot'?0:distance)
+  encounterSound(audio,type,actor?.kind,type==='shot'?0:type==='hit'?pan*.45:pan,type==='shot'?0:distance)
   if(type==='hit') {
-    hits.getAnimations().forEach(a=>a.cancel())
-    const peak=matchMedia('(prefers-reduced-motion: reduce)').matches?.22:.58
-    hits.animate([{opacity:0},{opacity:peak,offset:.2},{opacity:0}],{duration:420})
+    clearHit()
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+    const peak=reduced?.30:.87
+    hits.animate([{opacity:0},{opacity:peak,offset:.13},{opacity:peak*.46,offset:.38},{opacity:0}],
+      {duration:630,easing:'ease-out'})
+    scars.dataset.kind=actor.kind
+    scars.style.setProperty('--impact-x',50+pan*22+'%')
+    scars.style.setProperty('--impact-turn',(pan*18-12)+'deg')
+    scars.animate([{opacity:0},{opacity:reduced?.42:.93,offset:.07},
+      {opacity:reduced?.22:.62,offset:.37},{opacity:0}],{duration:2850,easing:'ease-out'})
     announce('Shield hit · keep zapping!')
   }
   if(type==='spawn' && actor.id===1) announce('Look near the floor. Tap a dinosaur to zap it.')
@@ -277,6 +284,10 @@ function firePhaser(event) {
   }
   if(recovery || !rescue?.interact(eye,dir)) encounter.shoot(eye,dir,performance.now()/1000)
 }
+function clearHit() {
+  for(const layer of [hits,scars]) for(const animation of layer.getAnimations()) animation.cancel()
+}
+
 function resetMap(reason='',keepRescue=false) {
   immersive=false
   mappedAt=0
@@ -296,7 +307,7 @@ function resetMap(reason='',keepRescue=false) {
   field.disabled=true
   ar.dataset.armed='false'
   tally.textContent=0
-  hits.getAnimations().forEach(a=>a.cancel())
+  clearHit()
   map=new RoomMap()
   tiles=[]
   floorTiles=[]
@@ -536,6 +547,7 @@ function onFrame(frame) {
 }
 
 function completeRescue() {
+  clearHit()
   rescued++
   rescuedLabel.textContent=rescued
   encounter.reset()

@@ -111,14 +111,15 @@ export function pocketDino(scene,kind,skin) {
     const stride=Math.sin(travel*19), step=state==='stalk' || state==='roam'
     const coil=state==='warn'?Math.sin(progress*Math.PI/2):0
     const leap=state==='lunge'?Math.sin(progress*Math.PI):0
+    const snap=state==='lunge'?Math.exp(-(((progress-.40)/.17)**2)):0
     body.position.y=(dome?.22:.25)-coil*.060+(step?Math.abs(stride)*.016:0)
-    body.rotation.x=coil*.19+leap*(dome?.21:-.21)
+    body.rotation.x=coil*.24+leap*(dome?.24:-.24)+snap*(dome?.18:-.14)
     head.rotation.x=-.20+.055*Math.sin(time*3.3)-coil*(dome?-.30:.29)+leap*(dome?.48:-.28)
     head.rotation.y=.18*Math.sin(time*2.4)
-    jaw.rotation.x=.055+(coil*.63+leap*.42)*(dome?.7:1)
+    jaw.rotation.x=.055+(coil*.70+leap*.46+snap*.16)*(dome?.7:1)
     tail.rotation.y=.23*Math.sin(time*3.1)+.15*stride
     legs.forEach((leg,i)=>leg.rotation.x=(i?1:-1)*(step?stride*.48:leap*.62)-coil*.21)
-    arms.forEach((arm,i)=>arm.rotation.x=(i?-1:1)*stride*.19-leap*.68)
+    arms.forEach((arm,i)=>arm.rotation.x=(i?-1:1)*stride*.19-leap*.69-snap*.20)
   }}
 }
 

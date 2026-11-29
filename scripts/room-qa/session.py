@@ -73,12 +73,12 @@ with sync_playwright() as pw:
         raise AssertionError("Visible target did not enter the reticle")
     if args.shield:
         page.evaluate("""() => {
-          const shield=document.getElementById('shield-hit')
+          const shield=document.getElementById('shield-hit'), scars=document.getElementById('shield-scars')
           function watch() {
             if(shield.getAnimations().length && Number(getComputedStyle(shield).opacity)>.20) {
               mockRoom.snapshot()
               // Hold the first actual hit frame for the screenshot.
-              for(const a of shield.getAnimations()) a.pause()
+              for(const a of [...shield.getAnimations(),...scars.getAnimations()]) a.pause()
               return
             }
             requestAnimationFrame(watch)
@@ -91,7 +91,22 @@ with sync_playwright() as pw:
             if page.evaluate("document.getElementById('shield-hit').getAnimations().some(a=>a.playState==='paused')"): break
         assert page.evaluate("document.getElementById('shield-hit').getAnimations().some(a=>a.playState==='paused')"), "No shield hit"
         page.screenshot(path=str(args.output/"shield-hit.png"))
-        page.evaluate("document.getElementById('shield-hit').getAnimations().forEach(a=>a.cancel())")
+        page.evaluate("""() => {
+          document.getElementById('shield-hit').getAnimations().forEach(a=>a.cancel())
+          const scars=document.getElementById('shield-scars')
+          const [fade]=scars.getAnimations()
+          if(!fade || fade.effect.getTiming().duration<2600 || !scars.dataset.kind)
+            throw new Error('Missing attack marks or slow fade')
+          fade.currentTime=1300
+          mockRoom.snapshot()
+        }""")
+        assert float(page.locator("#shield-scars").evaluate("e=>getComputedStyle(e).opacity"))>.08
+        page.screenshot(path=str(args.output/"shield-marks-fading.png"))
+        page.evaluate("""() => {
+          const [fade]=document.getElementById('shield-scars').getAnimations()
+          fade.finish()
+        }""")
+        assert float(page.locator("#shield-scars").evaluate("e=>getComputedStyle(e).opacity"))==0
     find_target()
     capture("tracked-target")
     # A near miss on the glass should be assisted to the nearest visible target.
