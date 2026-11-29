@@ -1,7 +1,13 @@
 (() => {
  const nativeNow=performance.now.bind(performance)
- const start=nativeNow()
- Object.defineProperty(performance,'now',{value:()=>start+(nativeNow()-start)*6})
+ let realBase=nativeNow(), simulatedBase=realBase, clockRate=6
+ const simulatedNow=()=>simulatedBase+(nativeNow()-realBase)*clockRate
+ function scaleClock(rate) {
+   simulatedBase=simulatedNow()
+   realBase=nativeNow()
+   clockRate=rate
+ }
+ Object.defineProperty(performance,'now',{value:simulatedNow})
  const aspect=390/844, f=1/Math.tan(.69), projection=new Float32Array([f/aspect,0,0,0,0,f,0,0,0,0,-1.0025,-1,0,0,-.06,0])
  let forced=null, openDoor=false, session, tracking=true, haveDepth=true, depthWidth=1,wallOnly=false,floorOnly=false
  window.XRRigidTransform=class {
@@ -98,6 +104,7 @@
      event.transform={inverse:new XRRigidTransform({x:3.1,y:0,z:0},{x:0,y:0,z:0,w:1})}
      reference.dispatchEvent(event)
    }, wander:v=>{emulatedShift=v}, quiet:v=>{
+     scaleClock(v?1:6)
      if(!v) {clearInterval(window.mockRoom.quietTimer);return}
      window.mockRoom.quietTimer=setInterval(()=>{
        const motion=new Event('devicemotion')

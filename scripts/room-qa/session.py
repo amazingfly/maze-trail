@@ -249,7 +249,7 @@ with sync_playwright() as pw:
         page.evaluate("mockRoom.depth(true)")
         page.locator("#phaser:enabled").wait_for()
         page.evaluate("mockRoom.quiet(true)")
-        page.wait_for_timeout(600)
+        page.wait_for_timeout(1150)
         before = page.evaluate("mockRoom.offsets")
         page.evaluate("mockRoom.wander(.75)")
         page.wait_for_function("before=>mockRoom.offsets>before",arg=before)
