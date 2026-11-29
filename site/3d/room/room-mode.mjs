@@ -292,6 +292,11 @@ function restoreParked(parked,next,previousPose,now) {
   room={floor:{count:0},roof:{count:0}}
   floorTiles=[]
   tiles=[]
+  if(parked===alignment) {
+    rescue?.clear()
+    launcher?.dispose()
+    launcher=null
+  }
   ar.dataset.mapSource=parked===alignment?'saved':'reconnected'
   map=parked.map
   origin=parked.origin
@@ -320,13 +325,13 @@ function restoreParked(parked,next,previousPose,now) {
 }
 
 function checkAlignment(frame,pose,now) {
-  if(!alignment || alignment.timedOut) return false
+  if(!alignment) return false
   const current=cameraOrigin(pose.transform)
   if(!alignment.space && current && typeof XRRigidTransform==='function') {
     const offset=roomOffset(current,alignment.origin)
     alignment.space=space.getOffsetReferenceSpace(new XRRigidTransform(offset.position,offset.orientation))
   }
-  if(alignment.space && now-alignment.checked>.16) {
+  if(alignment.space && now-alignment.checked>(alignment.timedOut?1.2:.16)) {
     alignment.checked=now
     const alignedPose=frame.getViewerPose(alignment.space)
     const view=alignedPose?.views[0]
@@ -344,7 +349,7 @@ function checkAlignment(frame,pose,now) {
       return true
     }
   }
-  if(now>alignment.started+16) {
+  if(!alignment.timedOut && now>alignment.started+16) {
     alignment.timedOut=true
     announce('Keep exploring, or use Landmarks to line up your saved map.')
   }
@@ -845,7 +850,7 @@ function onFrame(frame) {
   if (!cameraOnly && fresh && surveyed && world.collect(eye,look)) pickup()
   if(fresh) plantAnchor(frame,now)
   if(rescue) {
-    rescue.update(dt,!cameraOnly && !recovery && !alignment,playing,room,eye,look)
+    rescue.update(dt,!cameraOnly && !recovery,playing,room,eye,look)
     if(playing && playableGround() && rescue.gemHeld && !rescue.bossDefeated && !recovery &&
       now>=guardianRetry && !encounter.actors.some(actor=>actor.boss)) {
       guardianRetry=now+.5
@@ -883,7 +888,7 @@ function pickup() {
 
 function useCharge() {
   if (cameraOnly || !tracking || !fresh || !surveyed || !eye || fire) return
-  if (world.collect(eye,look,true)) { pickup();return }
+  if (world.collect(eye,look,true)) { pickup();updateControls();return }
   if (!ammo || !wall || world.portals.length>=maximumOpenings ||
     !room.floor.count) return
   const kind=previewMode ? 'exterior' : map.farSide(wall,room.floor.y,tiles) ? 'interior' : 'unknown'
@@ -1020,7 +1025,7 @@ async function enter(restore=false) {
       setPresentation(performance.now()/1000)
       launcher?.setEnabled(playableGround() && !cameraOnly && !recovery)
       if(rescue?.root) {
-        const showRescue=playableGround() && !cameraOnly && !recovery && !alignment
+        const showRescue=playableGround() && !cameraOnly && !recovery
         rescue.root.setEnabled(showRescue)
         rescueLabel.hidden=!showRescue || !rescue.progress()
       }

@@ -162,7 +162,11 @@ with sync_playwright() as pw:
         if int(page.locator("#ammo-count").inner_text()): break
         page.evaluate("i=>mockRoom.aim(i*Math.PI/18,[-.46,-.65,-.29,-.83][Math.floor(i/36)])",i)
         page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
-        if page.locator("#charge").is_enabled(): page.locator("#charge").evaluate("e=>e.click()")
+        # This shared button changes to Blast wall after collection. A fast
+        # second synthetic tap must not spend the charge we are testing.
+        page.locator("#charge").evaluate("""e=>{
+          if(!e.disabled && e.textContent==='Collect crystal') e.click()
+        }""")
     assert int(page.locator("#ammo-count").inner_text())>0, "Could not collect a crystal"
     for yaw,pitch in [(yaw,pitch) for pitch in [-.06,-.20,.13]
                       for yaw in [.07,.18,-.22,.43,1.45,-1.18,2.9]]:
