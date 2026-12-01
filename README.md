@@ -85,3 +85,15 @@ Press Space to jump. Black crystals supply charges. B equips or puts one away, a
 The CC0 audio files are [Cinematic percussion loop by Marwan Antonios](https://opengameart.org/content/cinematic-percussion-loop) and [Forest Ambience by TinyWorlds](https://opengameart.org/content/forest-ambience). Footsteps, pickups, charges, and spatial animal calls are synthesized locally with Web Audio.
 
 The 3D test setup starts outside the turquoise entrance arch. Four adults stroll and survey the clearing beside four stationary hatchlings, and the single inviteable hatchling waits around the first turn. Follow the footprints from the entrance to the rescue marker. When close, use the **Rescue hatchling** button or press C to invite it. You can also click or tap the hatchling. Extra black bomb and pink super-jump crystals are placed within the maze, with early pickups near the entrance.
+
+### Mermaid Lagoon companion
+
+The print title QR opens the Maze Trail bookshelf, which links to [Mermaid Lagoon](https://amazingfly.github.io/maze-trail/books/mermaid-lagoon/). To refresh its numbered picker and illustrated borders from the matching QR production run, import the archived pages.
+
+```sh
+python3 scripts/export_mazes.py \
+  --library ../mazeGen/production/mermaid-lagoon-qr/page-library \
+  --production-manifest ../mazeGen/production/mermaid-lagoon-qr/manifest.json \
+  --book-catalog site/books/mermaid-lagoon/catalog.json \
+  --keep-selector
+```

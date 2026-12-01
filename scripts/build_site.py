@@ -24,8 +24,13 @@ def build_book(book, records):
             or any(page_id not in records for page_id in ids)):
         raise ValueError(f"Invalid printed maze list in {catalog}")
     groups = {}
+    random_choices = {}
     for number, page_id in zip(numbers, ids):
         data = records[page_id]
+        random_choices.setdefault(data["difficulty"], []).append(page_id)
+        if "frame" in data and not (book.parent.parent / "data" / "art" /
+                                    f'{data["frame"]["asset"]}.svg').is_file():
+            raise ValueError(f"Missing frame asset for {page_id}")
         left, top, right, bottom = data["bounds"]
         box = f"{left - .75:g} {top - .75:g} {right - left + 1.5:g} {bottom - top + 1.5:g}"
         shape = data["outline"]["path"] if "outline" in data else data["walls"]
@@ -56,6 +61,8 @@ def build_book(book, records):
     template = index.read_text(encoding="utf-8")
     index.write_text(template.replace("<!-- book-jumps -->", "\n".join(jumps))
                      .replace("<!-- book-mazes -->", "\n".join(sections)), encoding="utf-8")
+    (book / "maze-index.json").write_text(json.dumps(random_choices) + "\n", encoding="utf-8")
+    return ids
 
 
 def build_3d(output, records):
@@ -117,17 +124,29 @@ def main():
 
     shutil.copytree(source, output, dirs_exist_ok=True,
                     ignore=lambda path, names: [selection.name] if Path(path) == data_dir else [])
-    for book_catalog in (output / "books").glob("*/catalog.json"):
-        build_book(book_catalog.parent, maze_data)
+    book_routes = {}
+    for book_catalog in sorted((output / "books").glob("*/catalog.json")):
+        book = book_catalog.parent
+        for page_id in build_book(book, maze_data):
+            if page_id in book_routes:
+                raise ValueError(f"Maze {page_id} belongs to more than one book catalog")
+            book_routes[page_id] = book.name
     build_3d(output, maze_data)
     (output / "maze-index.json").write_text(json.dumps(catalog, separators=(",", ":")) + "\n",
                                             encoding="utf-8")
     index = (source / "index.html").read_text(encoding="utf-8")
-    nested = index.replace('href="./', 'href="../../').replace('src="./', 'src="../../')
+    before, shelf, after = index.split("<!-- home-books -->")
+    (output / "index.html").write_text(before + shelf + after, encoding="utf-8")
+    nested = (before + after).replace('href="./', 'href="../../').replace('src="./', 'src="../../')
+    lagoon = (nested.replace('<body>', '<body data-book="mermaid-lagoon">')
+              .replace('/books/dinosaur-adventures/#mazes', '/books/mermaid-lagoon/#mazes')
+              .replace('Choose a maze from Dinosaur Adventures', 'Choose a maze from Mermaid Lagoon')
+              .replace('<footer class="site-footer">', '<footer class="site-footer" hidden>'))
     for record in records:
         route = output / "maze" / record.stem
         route.mkdir(parents=True)
-        (route / "index.html").write_text(nested, encoding="utf-8")
+        page = lagoon if book_routes.get(record.stem) == "mermaid-lagoon" else nested
+        (route / "index.html").write_text(page, encoding="utf-8")
     (output / ".nojekyll").touch()
     print(f"Built {len(records)} printed QR routes and {len(selected)} selector entries in {output}")
 

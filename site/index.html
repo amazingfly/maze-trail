@@ -6,8 +6,8 @@
   <meta name="description" content="Trace your printed maze or watch the solution come to life.">
   <meta name="theme-color" content="#fffaf0">
   <title>Maze Trail</title>
-  <link rel="stylesheet" href="./style.css?v=10">
-  <script type="module" src="./app.mjs?v=10"></script>
+  <link rel="stylesheet" href="./style.css?v=11">
+  <script type="module" src="./app.mjs?v=11"></script>
 </head>
 <body>
   <header class="masthead">
@@ -49,6 +49,18 @@
     <p id="picker-status" class="picker-status" role="status" hidden></p>
   </dialog>
   <main>
+    <!-- home-books -->
+    <nav id="book-shelf" class="book-shelf" aria-label="100 Wonder Mazes books">
+      <a href="./books/mermaid-lagoon/">
+        <img src="./books/mermaid-lagoon/title.webp" width="1000" height="1295" alt="">
+        <span>Mermaid Lagoon</span>
+      </a>
+      <a href="./books/dinosaur-adventures/">
+        <img src="./books/dinosaur-adventures/title.webp?v=2" width="1102" height="1427" alt="">
+        <span>Dinosaur Adventures</span>
+      </a>
+    </nav>
+    <!-- home-books -->
     <h1 id="maze-title">Maze Trail</h1>
     <div id="message" class="message" role="status">Getting your maze ready…</div>
     <div id="workspace" class="workspace" hidden>

@@ -16,6 +16,7 @@ def compact(point):
 
 def export_artwork(page, library, output, digest, load_svg, exported):
     artwork = []
+    frame = None
     for item in page["artwork"]:
         sha = item["sha256"]
         filename = f"{sha}.svg"
@@ -36,13 +37,23 @@ def export_artwork(page, library, output, digest, load_svg, exported):
                 temp.replace(target)
             exported.add(sha)
 
+        if item.get("role") == "frame":
+            scale = page["layout"]["scale"]
+            x, y = page["layout"]["offset"]
+            left, top, right, bottom = item["page_bounds_pt"]
+            frame = {
+                "asset": sha,
+                "bounds": compact(((left - x) / scale, (top - y) / scale,
+                                   (right - x) / scale, (bottom - y) / scale)),
+            }
+            continue
         artwork.append({
             "asset": sha,
             "center": compact(item["maze_center"]),
             "size": round(item["maze_viewport"], 5),
             "angle": item["rotation_deg"],
         })
-    return artwork
+    return artwork, frame
 
 
 def joined_paths(lines, path_data):
@@ -110,6 +121,8 @@ def main():
                         help="Export this production book and set the selector to its maze pages")
     parser.add_argument("--book-catalog", type=Path,
                         help="Save printed page numbers and IDs for this book's website")
+    parser.add_argument("--keep-selector", action="store_true",
+                        help="Keep the default random maze selection when adding a companion book")
     parser.add_argument("ids", nargs="*", help="Optional mz1_ page IDs to export")
     args = parser.parse_args()
     if args.production_manifest and args.ids:
@@ -152,8 +165,10 @@ def main():
             raise ValueError(f"Invalid archived page: {file}")
         source = page["source"]
         mesh = Mesh(source["cells"], set(source["reserved"]))
-        artwork = export_artwork(page, library, args.output / "art", digest, load_svg, exported)
+        artwork, frame = export_artwork(page, library, args.output / "art", digest, load_svg, exported)
         payload = encode(page, mesh, midpoint, path_data, wall_paths, artwork)
+        if frame is not None:
+            payload["frame"] = frame
         if production is not None and payload["difficulty"] != production[file.stem]:
             raise ValueError(f"Production difficulty disagrees with the archive: {file}")
         target = args.output / file.name
@@ -161,16 +176,16 @@ def main():
         temp.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n",
                         encoding="utf-8")
         temp.replace(target)
-    if production is not None:
+    if production is not None and not args.keep_selector:
         selection = args.output / "selector-pages.json"
         temp = selection.with_suffix(".tmp")
         temp.write_text(json.dumps(ids, indent=2) + "\n", encoding="utf-8")
         temp.replace(selection)
-        if args.book_catalog:
-            catalog = [{"page": page["number"], "id": parse_id(page["page_id"])} for page in maze_pages]
-            temp = args.book_catalog.with_suffix(".tmp")
-            temp.write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
-            temp.replace(args.book_catalog)
+    if args.book_catalog:
+        catalog = [{"page": page["number"], "id": parse_id(page["page_id"])} for page in maze_pages]
+        temp = args.book_catalog.with_suffix(".tmp")
+        temp.write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
+        temp.replace(args.book_catalog)
     print(f"Exported {len(files)} maze pages and {len(exported)} unique illustrations to {args.output}")
 
 

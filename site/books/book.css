@@ -86,3 +86,10 @@
 }
 .maze-page { color: #1c593f; font-size: 1.35rem; font-weight: 900; line-height: 1; }
 .maze-name { font-size: .78rem; font-weight: 700; overflow-wrap: anywhere; }
+
+.lagoon { background: #e8f7f5; }
+.lagoon .cover-art { box-shadow: 0 5px 0 #b4dedb; }
+.lagoon .cover-button { background: #126274; box-shadow: 0 3px 0 #084350; }
+.lagoon .book-jumps a { background: #d6eeeb; border-color: #b9dfda; }
+.lagoon .maze-card { background: #fff; border-color: #c0e2dd; }
+.lagoon :is(.maze-card, .book-jumps a):hover { background: #cfeee8; }

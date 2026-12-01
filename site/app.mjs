@@ -18,6 +18,7 @@ const star = 'M0,-.53L.16,-.16L.56,-.13L.26,.12L.34,.52L0,.31L-.34,.52L-.26,.12L
 
 get('home').href = root.href
 get('demo-link').href = root.href
+if (suppliedId !== null && get('book-shelf')) get('book-shelf').hidden = true
 
 function draw(tag, attributes, parent = maze) {
   const element = document.createElementNS('http://www.w3.org/2000/svg', tag)
@@ -90,21 +91,29 @@ function drawPin(opening, size, finish, artwork) {
 
 function showMaze(data) {
   const artwork = artworkLayout(data)
+  const frame = data.frame
   const [left, top, right, bottom] = data.bounds
   const radius = Math.min((right - left) * .05, (bottom - top) * .063, data.corridor * .61)
   const pad = radius * 3.65 + data.wallWidth
   const artPad = data.corridor * .18
-  const viewLeft = Math.min(left - pad, ...artwork.map(({ center: [x], extent }) => x - extent - artPad))
-  const viewTop = Math.min(top - pad, ...artwork.map(({ center: [, y], extent }) => y - extent - artPad))
-  const viewRight = Math.max(right + pad, ...artwork.map(({ center: [x], extent }) => x + extent + artPad))
-  const viewBottom = Math.max(bottom + pad, ...artwork.map(({ center: [, y], extent }) => y + extent + artPad))
+  const viewLeft = Math.min(left - pad, frame?.bounds[0] ?? left, ...artwork.map(({ center: [x], extent }) => x - extent - artPad))
+  const viewTop = Math.min(top - pad, frame?.bounds[1] ?? top, ...artwork.map(({ center: [, y], extent }) => y - extent - artPad))
+  const viewRight = Math.max(right + pad, frame?.bounds[2] ?? right, ...artwork.map(({ center: [x], extent }) => x + extent + artPad))
+  const viewBottom = Math.max(bottom + pad, frame?.bounds[3] ?? bottom, ...artwork.map(({ center: [, y], extent }) => y + extent + artPad))
   const viewWidth = viewRight - viewLeft
   const viewHeight = viewBottom - viewTop
   const bounds = [viewLeft, viewTop, viewWidth, viewHeight]
   maze.setAttribute('viewBox', bounds.join(' '))
   maze.parentElement.style.setProperty('--maze-ratio', viewWidth / viewHeight)
+  maze.parentElement.classList.toggle('board-framed', Boolean(frame))
   const joins = { round: ['round', 'round'], square: ['square', 'miter'], bevel: ['square', 'bevel'] }
   const [cap, join] = joins[data.wallStyle]
+  if (frame) {
+    const [x, y, right, bottom] = frame.bounds
+    draw('image', { id: 'maze-frame', href: new URL(`data/art/${frame.asset}.svg`, root).href,
+      x, y, width: right - x, height: bottom - y, preserveAspectRatio: 'none',
+      'aria-hidden': 'true', 'pointer-events': 'none' })
+  }
   if (data.roomFloor) {
     draw('path', { d: data.roomFloor, fill: '#f9f3d7', stroke: '#f9f3d7', 'stroke-width': '.006' })
   }
@@ -475,7 +484,7 @@ function setupPlayback(data, group, width) {
   }
 }
 
-function setupMazePicker() {
+function setupMazePicker(book) {
   const open = get('open-picker')
   const dialog = get('maze-picker')
   const message = get('picker-status')
@@ -488,7 +497,8 @@ function setupMazePicker() {
     message.textContent = 'Finding mazes…'
     message.hidden = false
     try {
-      const response = await fetch(new URL('maze-index.json?v=9', root))
+      const catalogPath = book ? `books/${book}/maze-index.json` : 'maze-index.json?v=9'
+      const response = await fetch(new URL(catalogPath, root))
       if (!response.ok) throw new Error('Maze catalog unavailable')
       const entries = await response.json()
       catalog = Object.fromEntries(buttons.map(({ dataset: { difficulty } }) => [
@@ -555,5 +565,5 @@ async function load() {
   }
 }
 
-setupMazePicker()
+setupMazePicker(document.body.dataset.book)
 load()
