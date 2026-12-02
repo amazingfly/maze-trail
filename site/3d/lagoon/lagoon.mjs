@@ -78,8 +78,8 @@ capture.addEventListener('change',()=>{
 center.addEventListener('click',()=>{
   if(heading===undefined) requestMotion(true)
   else {
-    headingOffset=spawn().yaw-heading
-    player.yaw=heading+headingOffset
+    headingOffset=spawn().yaw+heading
+    player.yaw=headingOffset-heading
   }
 })
 id('mouse-look').addEventListener('click',lockPointer)
@@ -90,8 +90,10 @@ window.addEventListener('deviceorientation',event=>{
   if(angles.yaw!==undefined) {
     const first=heading===undefined
     heading=angles.yaw
-    headingOffset??=player.yaw-heading
-    player.yaw=heading+headingOffset
+    // The lagoon camera's positive yaw points right. The phone's
+    // projected heading increases when the device turns left.
+    headingOffset??=player.yaw+heading
+    player.yaw=headingOffset-heading
     if(first) updateDisplay()
   }
   player.pitch=Math.max(-1.43,Math.min(1.43,angles.pitch))
