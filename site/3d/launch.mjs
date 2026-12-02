@@ -7,5 +7,5 @@ if (phone && navigator.xr && !query.has('page') && query.get('mode')!=='maze') {
   let supported=false
   try { supported=await navigator.xr.isSessionSupported('immersive-ar') } catch {}
   if (supported) location.replace(new URL('./room/?view=world',location.href))
-  else import('./game.mjs?v=23')
-} else import('./game.mjs?v=23')
+  else import('./game.mjs?v=24')
+} else import('./game.mjs?v=24')

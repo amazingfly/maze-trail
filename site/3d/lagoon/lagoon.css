@@ -28,3 +28,7 @@
   color: #132149;
   text-shadow: none;
 }
+
+.home .launch { margin-top: .65rem; }
+.controls #look-help { margin: 0; }
+.home .expedition { background: #102751eb; }

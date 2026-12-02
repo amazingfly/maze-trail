@@ -1,3 +1,4 @@
+import { phoneView } from '../phone-view.mjs'
 import { createReef } from './reef-view.mjs'
 import { marker, spawn, swim, waterline } from './swim.mjs'
 
@@ -5,16 +6,118 @@ const id = name => document.getElementById(name)
 const game = id('game'), view = id('view'), panel = id('panel')
 const keys = new Set()
 const movement = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','KeyC','KeyR'])
-game.dataset.touch = String(navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches)
+const touch = navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches
+const phone = navigator.userAgentData?.mobile || /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent)
+  || (touch && Math.min(screen.width,screen.height)<=600)
+game.dataset.touch = String(touch)
+const displaySettings = [id('launch-display'),id('pause-display')]
+const center = id('motion-center'), capture = id('capture-mouse')
+const settingsKey = 'maze-trail:mermaid-lagoon:display'
+let display=phone?'motion':'fullscreen', autoCapture=true
+let heading, headingOffset, permissionRequested=false, wasFullscreen=false, hadLock=false
+try {
+  const saved=JSON.parse(localStorage.getItem(settingsKey))
+  if(['motion','fullscreen','browser'].includes(saved?.display)) display=saved.display
+  autoCapture=saved?.autoCapture!==false
+} catch {}
+capture.checked=autoCapture
 const [exitX,exitZ] = marker('E')
 let mode='menu', player, reef, previous=0, stroke, lookDrag
 let lift=0, side=0, forward=0
+
+function updateDisplay() {
+  const motion = display==='motion'
+  const tracking = motion && heading!==undefined
+  game.dataset.display=display
+  displaySettings.forEach(select=>{select.value=display})
+  center.hidden=mode!=='play' || !motion || (!tracking && !window.DeviceOrientationEvent?.requestPermission)
+  center.textContent=tracking?'Center':'Enable tilt'
+  id('mouse-look').hidden=mode!=='play' || touch || motion || document.pointerLockElement===view
+  id('look').hidden=tracking
+  id('touch-help').textContent=tracking?'Swipe and hold to swim · Turn your phone to look':
+    'Swipe and hold to swim · Drag Look to turn'
+  id('look-help').textContent=tracking?'Turn your device to look':
+    document.pointerLockElement===view?'Mouse to look':'Drag to look'
+}
+
+function saveDisplay() {
+  try {localStorage.setItem(settingsKey,JSON.stringify({display,autoCapture}))} catch {}
+}
+
+async function requestMotion(retry=false) {
+  const orientation=window.DeviceOrientationEvent
+  if(!orientation?.requestPermission || (permissionRequested && !retry)) return
+  permissionRequested=true
+  try {await orientation.requestPermission()} catch {}
+}
+
+function lockPointer() {
+  if(touch || display==='motion' || document.pointerLockElement===view) return
+  try {view.requestPointerLock?.()?.catch(()=>{})} catch {}
+}
+
+function activateDisplay() {
+  if(display==='motion') requestMotion()
+  else if(autoCapture) lockPointer()
+  if(display!=='browser' && document.fullscreenEnabled && !document.fullscreenElement) {
+    game.requestFullscreen().catch(()=>{})
+  }
+}
+
+for(const select of displaySettings) select.addEventListener('change',()=>{
+  if(display!==select.value) heading=headingOffset=undefined
+  display=select.value
+  updateDisplay()
+  saveDisplay()
+  if(display==='browser' && document.fullscreenElement===game) document.exitFullscreen().catch(()=>{})
+})
+capture.addEventListener('change',()=>{
+  autoCapture=capture.checked
+  saveDisplay()
+})
+center.addEventListener('click',()=>{
+  if(heading===undefined) requestMotion(true)
+  else {
+    headingOffset=spawn().yaw-heading
+    player.yaw=heading+headingOffset
+  }
+})
+id('mouse-look').addEventListener('click',lockPointer)
+window.addEventListener('deviceorientation',event=>{
+  if(mode!=='play' || display!=='motion') return
+  const angles=phoneView(event)
+  if(!angles) return
+  if(angles.yaw!==undefined) {
+    const first=heading===undefined
+    heading=angles.yaw
+    headingOffset??=player.yaw-heading
+    player.yaw=heading+headingOffset
+    if(first) updateDisplay()
+  }
+  player.pitch=Math.max(-1.43,Math.min(1.43,angles.pitch))
+})
+document.addEventListener('pointerlockchange',()=>{
+  const locked=document.pointerLockElement===view
+  const escaped=hadLock && !locked
+  hadLock=locked
+  if(escaped && mode==='play') pause()
+  if(locked && mode!=='play') document.exitPointerLock()
+  updateDisplay()
+})
+document.addEventListener('fullscreenchange',()=>{
+  const fullscreen=document.fullscreenElement===game
+  const exited=wasFullscreen && !fullscreen
+  wasFullscreen=fullscreen
+  if(exited && mode==='play' && display!=='browser') pause()
+})
+updateDisplay()
 
 function setMode(next) {
   mode=next
   game.dataset.mode=next
   id('home').hidden=next!=='menu'
   for(const name of ['controls','hud','pause']) id(name).hidden=next!=='play'
+  updateDisplay()
 }
 
 function clearInput() {
@@ -24,15 +127,20 @@ function clearInput() {
 }
 
 function play(restart) {
-  if(restart) player=spawn()
+  if(restart) {
+    player=spawn()
+    heading=headingOffset=undefined
+  }
   previous=performance.now()
   if(panel.open) panel.close()
   setMode('play')
+  activateDisplay()
 }
 
 function pause(complete=false) {
   clearInput()
   setMode(complete?'complete':'paused')
+  if(document.pointerLockElement===view) document.exitPointerLock()
   id('panel-title').textContent=complete?'Pearl gate found!':'Paused'
   id('resume').hidden=complete
   panel.showModal()
@@ -62,7 +170,7 @@ window.addEventListener('keyup',event=>keys.delete(event.code))
 window.addEventListener('blur',clearInput)
 
 view.addEventListener('pointerdown',event=>{
-  if(mode!=='play' || event.button!==0) return
+  if(mode!=='play' || event.button!==0 || document.pointerLockElement===view) return
   const pointer={id:event.pointerId,x:event.clientX,y:event.clientY}
   if(event.pointerType==='touch' && !stroke && !lookDrag) stroke=pointer
   else if(!lookDrag) lookDrag=pointer
@@ -73,6 +181,15 @@ id('look').addEventListener('pointerdown',event=>{
   if(mode!=='play' || lookDrag || event.button!==0) return
   lookDrag={id:event.pointerId,x:event.clientX,y:event.clientY}
   event.currentTarget.setPointerCapture(event.pointerId)
+})
+function look(dx,dy) {
+  if(display==='motion' && heading!==undefined) return
+  player.yaw=(player.yaw+dx)%(2*Math.PI)
+  player.pitch=Math.max(-1.43,Math.min(1.43,player.pitch-dy))
+}
+
+document.addEventListener('mousemove',event=>{
+  if(mode==='play' && document.pointerLockElement===view) look(event.movementX*.0026,event.movementY*.0026)
 })
 game.addEventListener('pointermove',event=>{
   if(stroke?.id===event.pointerId) {
@@ -85,8 +202,7 @@ game.addEventListener('pointermove',event=>{
   }
   if(lookDrag?.id===event.pointerId) {
     const sensitivity=event.pointerType==='touch'?.008:.004
-    player.yaw+=(event.clientX-lookDrag.x)*sensitivity
-    player.pitch=Math.max(-1.43,Math.min(1.43,player.pitch-(event.clientY-lookDrag.y)*sensitivity))
+    look((event.clientX-lookDrag.x)*sensitivity,(event.clientY-lookDrag.y)*sensitivity)
     lookDrag.x=event.clientX
     lookDrag.y=event.clientY
   }

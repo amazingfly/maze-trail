@@ -1,3 +1,4 @@
+import { phoneView } from './phone-view.mjs'
 import { advanceTrailhead, trailheadHerd } from './trailhead-motion.mjs?v=22'
 import { dinosaurContact, dinosaurJumpLimit, slidePlayer } from './movement.mjs'
 import { species, findHatchlings, walkHatchlings, targetHatchling, callHatchling, recruitHatchling } from './hatchling-play.mjs?v=22'
@@ -371,25 +372,19 @@ async function requestMotion(retry = false) {
   }
 }
 
-window.addEventListener('deviceorientation', ({alpha, beta, gamma}) => {
-  if (mode !== 'play' || display !== 'motion' || ![alpha, beta, gamma].every(Number.isFinite)) return
-  const radians = Math.PI / 180
-  const a = alpha * radians, b = beta * radians, g = gamma * radians
-  // Project the rear-camera axis from the device frame into east, north and up.
-  // Rotating the screen between portrait and landscape leaves this axis unchanged.
-  const east = -Math.cos(a) * Math.sin(g) - Math.sin(a) * Math.sin(b) * Math.cos(g)
-  const north = -Math.sin(a) * Math.sin(g) + Math.cos(a) * Math.sin(b) * Math.cos(g)
-  const up = -Math.cos(b) * Math.cos(g)
-  // Yaw becomes ambiguous when the phone is aimed straight up or down.
-  if (Math.hypot(east, north) > .1) {
-    motionHeading = Math.atan2(east, -north)
+window.addEventListener('deviceorientation', event => {
+  if (mode !== 'play' || display !== 'motion') return
+  const angles = phoneView(event)
+  if (!angles) return
+  if (angles.yaw !== undefined) {
+    motionHeading = angles.yaw
     if (headingOffset === undefined) {
       headingOffset = player.yaw - motionHeading
       updateMotionButton()
     }
     player.yaw = motionHeading + headingOffset
   }
-  player.pitch = Math.max(-1.25, Math.min(1.25, Math.asin(Math.max(-1, Math.min(1, up)))))
+  player.pitch = Math.max(-1.25, Math.min(1.25, angles.pitch))
 })
 
 motionCenter.addEventListener('click', () => {
