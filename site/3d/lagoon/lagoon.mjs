@@ -69,7 +69,12 @@ view.addEventListener('pointerdown',event=>{
   else return
   view.setPointerCapture(event.pointerId)
 })
-view.addEventListener('pointermove',event=>{
+id('look').addEventListener('pointerdown',event=>{
+  if(mode!=='play' || lookDrag || event.button!==0) return
+  lookDrag={id:event.pointerId,x:event.clientX,y:event.clientY}
+  event.currentTarget.setPointerCapture(event.pointerId)
+})
+game.addEventListener('pointermove',event=>{
   if(stroke?.id===event.pointerId) {
     const dx=event.clientX-stroke.x, dy=event.clientY-stroke.y
     const strength=Math.min(1,Math.max(0,(Math.hypot(dx,dy)-8)/44))
@@ -87,7 +92,7 @@ view.addEventListener('pointermove',event=>{
   }
 })
 for(const event of ['pointerup','pointercancel','lostpointercapture']) {
-  view.addEventListener(event,e=>{
+  game.addEventListener(event,e=>{
     if(stroke?.id===e.pointerId) {stroke=null;side=forward=0}
     if(lookDrag?.id===e.pointerId) lookDrag=null
   })

@@ -44,15 +44,15 @@ export function reefContact(x,z) {
 }
 
 export function swim(player, { forward=0, side=0, vertical=0 }, dt) {
-  const pitch = player.y >= waterline ? 0 : player.pitch
+  if (vertical < 0) player.surfacing = false
+  const pitch = player.y >= waterline || player.surfacing ? 0 : player.pitch
   const forwardY = Math.sin(pitch)*forward
-  const thrust = Math.max(1, Math.hypot(forward,side,vertical+forwardY))
   const horizontal = Math.cos(pitch)*forward
+  const thrust = Math.max(1, Math.hypot(horizontal,side,vertical+forwardY))
   const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw)
   const easing = 1-Math.exp(-dt*8)
   player.vx += ((sin*horizontal+cos*side)*2.45/thrust-player.vx)*easing
   player.vz += ((cos*horizontal-sin*side)*2.45/thrust-player.vz)*easing
-  if (vertical < 0 || forwardY < -.2) player.surfacing = false
   const lift = player.surfacing ? 1.5 : (vertical+forwardY)*1.65/thrust-(player.y<waterline?.068:0)
   player.vy += (lift-player.vy)*easing
   const y = player.y + player.vy*dt

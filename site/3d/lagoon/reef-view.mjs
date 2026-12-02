@@ -12,6 +12,7 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js'
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder.js'
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder.js'
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
+import { createSeaLife } from './sea-life.mjs'
 import { reef, cell, marker, wallTop, waterline } from './swim.mjs'
 
 export function createReef(canvas) {
@@ -49,7 +50,7 @@ export function createReef(canvas) {
   sandContext.fillRect(0,0,256,256)
   for(let y=0;y<256;y++) {
     const light = 1+Math.sin(y*Math.PI/16)
-    sandContext.fillStyle = 'rgba(126,115,86,'+(.044*light)+')'
+    sandContext.fillStyle = 'rgba(126,115,86,'+(.025*light)+')'
     sandContext.fillRect(0,y,256,1)
   }
   sandPattern.update()
@@ -143,6 +144,7 @@ export function createReef(canvas) {
   }
   for(const group of parts) Mesh.MergeMeshes(group,true,true)
 
+  const animateSeaLife = createSeaLife(scene,material)
   const [ex,ez] = marker('E')
   const pearl = material('pearl','#fff5e5',.65)
   const gate = CreateTorus('pearl gate',{diameter:1.35,thickness:.12,tessellation:36},scene)
@@ -169,6 +171,7 @@ export function createReef(canvas) {
     const submerged=!!player && player.y < waterline
     scene.clearColor = submerged ? underwater : above
     sky.diffuse.set(1,submerged?.96:1,submerged?1.10:1)
+    animateSeaLife(time)
     waves.uOffset=time*.021
     lightPattern.uOffset=time*.032
     lightPattern.vOffset=time*.017

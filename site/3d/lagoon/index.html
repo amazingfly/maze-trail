@@ -9,7 +9,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="../game.css?v=20">
-  <link rel="stylesheet" href="./lagoon.css?v=1">
+  <link rel="stylesheet" href="./lagoon.css?v=2">
 </head>
 <body>
   <main id="game" data-mode="menu">
@@ -38,8 +38,9 @@
     <div class="controls" id="controls" hidden>
       <p class="desktop-controls"><kbd>WASD</kbd> Swim <span>·</span> Drag to look <span>·</span> <kbd>Space</kbd> Rise <span>·</span> <kbd>C</kbd> Dive <span>·</span> <kbd>R</kbd> Surface</p>
       <div class="touch-pad">
-        <p>Swipe and hold to swim · Second finger to look</p>
+        <p>Swipe and hold to swim · Drag Look to turn</p>
         <div class="action-pad">
+          <button type="button" id="look" aria-label="Drag to look">Look</button>
           <button type="button" id="rise">Rise</button>
           <button type="button" id="dive">Dive</button>
           <button type="button" id="surface">Surface</button>
@@ -55,6 +56,6 @@
       </div>
     </dialog>
   </main>
-  <script type="module" src="./lagoon.mjs?v=1"></script>
+  <script type="module" src="./lagoon.mjs?v=2"></script>
 </body>
 </html>
