@@ -83,7 +83,7 @@ select {
   background: linear-gradient(45deg, transparent 50%, var(--lime) 50%) right 18px center / 6px 6px no-repeat,
     linear-gradient(135deg, var(--lime) 50%, transparent 50%) right 12px center / 6px 6px no-repeat, #24463b;
 }
-.launch { display: flex; align-items: center; gap: .7rem; }
+.launch { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
 .primary { border-color: #ffd17a; background: var(--apricot); color: #1d291b; padding: .78rem 1rem; }
 #progress { font-size: .84rem; color: #dae7d3; }
 #notice { margin: .55rem 0 0; color: var(--apricot); font-size: .95rem; }

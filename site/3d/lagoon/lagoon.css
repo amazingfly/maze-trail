@@ -1,0 +1,21 @@
+:root {
+  --ink: #132149;
+  --cream: #f5fbff;
+  --lime: #94f5e8;
+  --apricot: #ffc0db;
+  --line: #a8cfff66;
+  background: #102751;
+}
+#view { background: #97e9ee; }
+.shade { background: linear-gradient(90deg,#102751fa 0%,#182d5ae0 25%,#263e6f86 47%,transparent 76%); }
+[data-mode="play"] .shade { background: none; }
+.location, .controls p, #panel { background: #102751eb; }
+#panel::backdrop { background: #101b3d88; }
+.brand-mark, .subtle { background: #24335cdb; }
+#game[data-mode="play"] #dinosaur, #game[data-mode="paused"] #dinosaur { display: none; }
+[data-mode="play"] #view canvas { cursor: grab; }
+@media(max-width: 640px) {
+  .shade { background: linear-gradient(90deg,#102751ed,#1a3369a8 72%,#6d7cb234); }
+  .brand .edition { display: none; }
+  .top { padding-inline: 1rem; }
+}
