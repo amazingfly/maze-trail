@@ -131,7 +131,7 @@ kbd { display: inline-block; min-width: 1.25rem; padding: .05rem .18rem; margin-
   gap: .6rem;
   padding-left: env(safe-area-inset-left);
 }
-#joystick, .action-pad button {
+.action-pad button {
   touch-action: none;
   pointer-events: auto;
   user-select: none;
@@ -140,22 +140,6 @@ kbd { display: inline-block; min-width: 1.25rem; padding: .05rem .18rem; margin-
   background: #e3e7eb55;
   color: white;
   text-shadow: 0 1px 3px #101918;
-}
-#joystick {
-  grid-row: 2;
-  display: grid;
-  place-items: center;
-  width: clamp(88px, 25vmin, 120px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-}
-#joystick span {
-  width: 36%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #f2f5f7b0;
-  box-shadow: 0 1px 5px #071d1755;
-  pointer-events: none;
 }
 .action-pad { display: flex; gap: .45rem; }
 .action-pad button {

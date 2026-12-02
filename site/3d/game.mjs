@@ -24,8 +24,7 @@ const phone = navigator.userAgentData?.mobile || /iPhone|iPod|Android.+Mobile/i.
 const touchControls = () => phone || touch.matches
 game.dataset.touch = String(touchControls())
 touch.addEventListener('change', () => { game.dataset.touch = String(touchControls()) })
-const joystick = byId('joystick')
-const stick = { id: null, x:0, y:0 }
+const swipe = { id: null, startX: 0, startY: 0, x: 0, y: 0 }
 const difficulties = { preschool: 'First mazes', easy: 'Easy', challenge: 'Challenge' }
 const moveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowRight', 'ArrowDown',
   'ArrowLeft', 'ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE', 'PageUp', 'PageDown'])
@@ -167,7 +166,7 @@ function setMode(next) {
 
 function clearInput() {
   keys.clear()
-  resetStick()
+  resetSwipe()
   drag = undefined
 }
 
@@ -637,8 +636,8 @@ function tick(time) {
   const dinosaurs = world.dinosaurColliders(player)
   tickExpedition(dt, dinosaurs)
   const down = (...codes) => codes.some(code => keys.has(code))
-  const forward = Number(down('KeyW', 'ArrowUp')) - Number(down('KeyS', 'ArrowDown')) - stick.y
-  const strafe = Number(down('KeyD')) - Number(down('KeyA')) + stick.x
+  const forward = Number(down('KeyW', 'ArrowUp')) - Number(down('KeyS', 'ArrowDown')) - swipe.y
+  const strafe = Number(down('KeyD')) - Number(down('KeyA')) + swipe.x
   const turn = Number(down('ArrowRight', 'KeyE')) - Number(down('ArrowLeft', 'KeyQ'))
   const tilt = Number(down('PageDown')) - Number(down('PageUp'))
   look(turn * dt * 1.92, tilt * dt * 1.5)
@@ -795,55 +794,56 @@ document.addEventListener('mousemove', event => {
     look(event.movementX * .0026, event.movementY * .0026)
   }
 })
+let dragMoved = false
 view.addEventListener('pointerdown', event => {
-  if (mode !== 'play' || document.pointerLockElement === view || drag || event.button !== 0) return
-  dragMoved=false
-  drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  if (mode !== 'play' || document.pointerLockElement === view || event.button !== 0) return
+  if (event.pointerType === 'touch' && swipe.id === null && !drag) {
+    dragMoved = false
+    swipe.id = event.pointerId
+    swipe.startX = event.clientX
+    swipe.startY = event.clientY
+  } else {
+    if (drag) return
+    // A second finger can steer the camera while the first controls movement.
+    dragMoved = swipe.id !== null
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  }
   view.setPointerCapture(event.pointerId)
 })
 view.addEventListener('click', event => {
   if (document.pointerLockElement || !event.detail || dragMoved) return
-  if (!greet(event) && !touchControls()) placeBomb()
+  if (!greet(event) && event.pointerType !== 'touch' && !touchControls()) placeBomb()
 })
-let dragMoved=false
 view.addEventListener('pointermove', event => {
-  if (mode !== 'play' || drag?.id !== event.pointerId) return
-  dragMoved=true
-  const sensitivity = event.pointerType === 'touch' ? .008 : .004
-  look((event.clientX - drag.x) * sensitivity, (event.clientY - drag.y) * sensitivity)
-  drag.x = event.clientX
-  drag.y = event.clientY
+  if (mode !== 'play') return
+  if (swipe.id === event.pointerId) {
+    const dx = event.clientX - swipe.startX
+    const dy = event.clientY - swipe.startY
+    const distance = Math.hypot(dx, dy)
+    const strength = Math.min(1, Math.max(0, (distance - 8) / 44))
+    if (strength > 0) dragMoved = true
+    // Remove about 22 degrees of sideways input on either side of forward.
+    const sideways = dy < 0 ? Math.sign(dx) * Math.max(0, Math.abs(dx) + dy * .4) : dx
+    const length = Math.hypot(sideways, dy)
+    swipe.x = length ? sideways * strength / length : 0
+    swipe.y = length ? dy * strength / length : 0
+  } else if (drag?.id === event.pointerId) {
+    dragMoved = true
+    const sensitivity = event.pointerType === 'touch' ? .008 : .004
+    look((event.clientX - drag.x) * sensitivity, (event.clientY - drag.y) * sensitivity)
+    drag.x = event.clientX
+    drag.y = event.clientY
+  }
 })
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  view.addEventListener(type, event => { if (drag?.id === event.pointerId) drag = undefined })
+  view.addEventListener(type, event => {
+    if (swipe.id === event.pointerId) resetSwipe()
+    if (drag?.id === event.pointerId) drag = undefined
+  })
 }
-function resetStick() {
-  stick.id = null
-  stick.x = stick.y = 0
-  joystick.firstElementChild.style.transform = ''
-}
-
-function moveStick(event) {
-  if (stick.id !== event.pointerId) return
-  const bounds = joystick.getBoundingClientRect()
-  const radius = bounds.width * .33
-  const dx = (event.clientX - bounds.left - bounds.width / 2) / radius
-  const dy = (event.clientY - bounds.top - bounds.height / 2) / radius
-  const length = Math.hypot(dx, dy)
-  const strength = Math.min(1, Math.max(0, (length - .12) / .88))
-  stick.x = length ? dx * strength / length : 0
-  stick.y = length ? dy * strength / length : 0
-  joystick.firstElementChild.style.transform = `translate(${stick.x * radius}px, ${stick.y * radius}px)`
-}
-joystick.addEventListener('pointerdown', event => {
-  if (mode !== 'play' || stick.id !== null || event.button !== 0) return
-  stick.id = event.pointerId
-  joystick.setPointerCapture(event.pointerId)
-  moveStick(event)
-})
-joystick.addEventListener('pointermove', moveStick)
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  joystick.addEventListener(type, event => { if (stick.id === event.pointerId) resetStick() })
+function resetSwipe() {
+  swipe.id = null
+  swipe.x = swipe.y = 0
 }
 
 new ResizeObserver(() => {
