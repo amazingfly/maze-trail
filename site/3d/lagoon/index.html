@@ -9,7 +9,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="../game.css?v=20">
-  <link rel="stylesheet" href="./lagoon.css?v=3">
+  <link rel="stylesheet" href="./lagoon.css?v=4">
 </head>
 <body>
   <main id="game" data-mode="menu">
@@ -27,7 +27,7 @@
     <section class="home" id="home">
       <div class="eyebrow"><span></span> 100 Wonder Mazes</div>
       <h1>MERMAID<br><em>LAGOON</em></h1>
-      <p>Swim through the coral reef and find the pearl gate.</p>
+      <p>Follow a dolphin through the coral reef, find the treasure, and open the pearl gate.</p>
       <div class="expedition">
         <label for="launch-display">Display mode</label>
         <select id="launch-display">
@@ -43,9 +43,14 @@
       <p id="notice" role="status"></p>
     </section>
     <section class="hud" id="hud" hidden>
-      <div class="location"><strong>Coral Reef</strong><span id="depth">Underwater</span></div>
+      <div class="location">
+        <strong>Coral Reef</strong><span id="depth">Underwater</span>
+        <span id="treasure-status" role="status"></span>
+        <span id="tide-time" hidden></span>
+      </div>
     </section>
     <div class="controls" id="controls" hidden>
+      <button id="trident-fire" type="button" title="Fire the prism trident (F)" hidden>✦ Prism trident</button>
       <p class="desktop-controls"><kbd>WASD</kbd> Swim where you look <span>·</span> <span id="look-help">Drag to look</span> <span>·</span> <kbd>Space</kbd> Rise <span>·</span> <kbd>C</kbd> Dive <span>·</span> <kbd>R</kbd> Surface</p>
       <div class="touch-pad">
         <p id="touch-help">Swipe and hold to swim · Drag Look to turn</p>
@@ -76,6 +81,6 @@
       </div>
     </dialog>
   </main>
-  <script type="module" src="./lagoon.mjs?v=6"></script>
+  <script type="module" src="./lagoon.mjs?v=7"></script>
 </body>
 </html>

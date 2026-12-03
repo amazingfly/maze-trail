@@ -32,3 +32,14 @@
 .home .launch { margin-top: .65rem; }
 .controls #look-help { margin: 0; }
 .home .expedition { background: #102751eb; }
+
+#tide-time { color: #91fced; font-weight: 700; }
+#trident-fire {
+  display: block;
+  pointer-events: auto;
+  margin: 0 0 .45rem auto;
+  background: #18365bf2;
+  border-color: #efb2ff;
+  color: #ffe4fe;
+  touch-action: manipulation;
+}

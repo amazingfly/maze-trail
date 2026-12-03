@@ -214,7 +214,7 @@ export function createSeaLife(scene, material) {
         const lane=member.lane+Math.sin(time*1.37+phase)*.04
         model.root.position.set(point.x+lane*Math.cos(member.heading),
           member.level+Math.sin(time*1.8+phase)*bob,point.z-lane*Math.sin(member.heading))
-        const nearby=!player || Math.hypot(point.x-player.x,point.z-player.z)<11
+        const nearby=!player || Math.hypot(point.x-player.x,point.z-player.z)<8.5
         model.root.setEnabled(nearby)
         if(!nearby) continue
         model.root.rotation.y=member.heading+sidewaysTurn
@@ -223,19 +223,26 @@ export function createSeaLife(scene, material) {
     }
   }
 
-  const schools=[
-    group([3,1],50,.84,[fish(orange,cream),fish(violet,lime),fish(yellow,blue)]),
-    group([2,3],9,.95,[fish(blue,yellow),fish(lime,orange),fish(blue,cream)],{height:1.22}),
-    group([6,5],26,.78,[fish(lime,orange),fish(yellow,blue),fish(violet,cream)],{height:1.68}),
-    group([10,9],32,.99,[fish(violet,cream),fish(blue,violet),fish(orange,cream)],{height:1.30}),
-    group([5,2],23,.53,[turtle(),turtle()],{height:1.26,gap:.80}),
-    group([4,5],18,.46,[jellyfish(),jellyfish(lilac),jellyfish()],{height:2.20,depth:.22}),
-    group([9,9],54,.39,[jellyfish(lilac),jellyfish()],{height:2.31}),
-    group([9,7],15,.37,[octopus(),octopus()],{height:.86,gap:.70}),
-    group([7,5],39,.79,[ray(),ray()],{height:1.28,gap:.85,width:.16,depth:.37}),
-    group([11,8],24,.42,[seahorse(),seahorse()],{height:1.76,gap:.40}),
-    group([3,1],33,.56,[crab(),crab(),crab()],{height:0,depth:0,bob:0,sideways:true,gap:.45}),
-    group([8,9],79,.63,[crab(),crab()],{height:0,depth:0,bob:0,sideways:true,gap:.45}),
-  ]
-  return (time,player)=>schools.forEach(school=>school(time,player))
+  function schools(multiplier,seedOffset=0) {
+    const shoal=(start,seed,speed,models,options)=>{
+      const move=group(start,seed+seedOffset,speed,models,options)
+      return (time,player)=>move(time*multiplier+seedOffset*.11,player)
+    }
+    return [
+      shoal([3,1],50,.84,[fish(orange,cream),fish(violet,lime),fish(yellow,blue)]),
+      shoal([2,3],9,.95,[fish(blue,yellow),fish(lime,orange),fish(blue,cream)],{height:1.22}),
+      shoal([6,5],26,.78,[fish(lime,orange),fish(yellow,blue),fish(violet,cream)],{height:1.68}),
+      shoal([10,9],32,.99,[fish(violet,cream),fish(blue,violet),fish(orange,cream)],{height:1.30}),
+      shoal([5,2],23,.53,[turtle(),turtle()],{height:1.26,gap:.80}),
+      shoal([4,5],18,.46,[jellyfish(),jellyfish(lilac),jellyfish()],{height:2.20,depth:.22}),
+      shoal([9,9],54,.39,[jellyfish(lilac),jellyfish()],{height:2.31}),
+      shoal([9,7],15,.37,[octopus(),octopus()],{height:.86,gap:.70}),
+      shoal([7,5],39,.79,[ray(),ray()],{height:1.28,gap:.85,width:.16,depth:.37}),
+      shoal([11,8],24,.42,[seahorse(),seahorse()],{height:1.76,gap:.40}),
+      shoal([3,1],33,.56,[crab(),crab(),crab()],{height:0,depth:0,bob:0,sideways:true,gap:.45}),
+      shoal([8,9],79,.63,[crab(),crab()],{height:0,depth:0,bob:0,sideways:true,gap:.45}),
+    ]
+  }
+  const groups=[...schools(1),...schools(.5,187)]
+  return (time,player)=>groups.forEach(group=>group(time,player))
 }

@@ -1,6 +1,8 @@
 import { phoneView } from '../phone-view.mjs'
 import { createReef } from './reef-view.mjs'
-import { marker, spawn, swim, waterline } from './swim.mjs'
+import { spawn, swim } from './swim.mjs'
+import { LagoonTreasure } from './treasure.mjs'
+import { TreasureAudio } from './treasure-audio.mjs'
 
 const id = name => document.getElementById(name)
 const game = id('game'), view = id('view'), panel = id('panel')
@@ -21,7 +23,9 @@ try {
   autoCapture=saved?.autoCapture!==false
 } catch {}
 capture.checked=autoCapture
-const [exitX,exitZ] = marker('E')
+const audio=new TreasureAudio()
+const trident=id('trident-fire'), tide=id('tide-time'), treasureStatus=id('treasure-status')
+let quest, message='', messageUntil=0
 let mode='menu', player, reef, previous=0, stroke, lookDrag
 let lift=0, side=0, forward=0
 
@@ -122,6 +126,13 @@ function setMode(next) {
   updateDisplay()
 }
 
+function treasureCue(cue) {
+  audio.play(cue)
+  const text={gem:'Tide sapphire collected. The water is rising!',
+    key:'Portal gem found. The pearl gate is open.',trident:'Prism trident found. Fire it to reveal treasure.'}[cue]
+  if(text) {message=text;messageUntil=quest.time+3.5}
+}
+
 function clearInput() {
   keys.clear()
   stroke=lookDrag=null
@@ -131,11 +142,17 @@ function clearInput() {
 function play(restart) {
   if(restart) {
     player=spawn()
+    quest=new LagoonTreasure(treasureCue)
+    messageUntil=0
+    trident.hidden=true
+    tide.hidden=true
+    treasureStatus.textContent='Follow the dolphin to the chests'
     heading=headingOffset=undefined
   }
   previous=performance.now()
   if(panel.open) panel.close()
   setMode('play')
+  audio.start()
   activateDisplay()
 }
 
@@ -161,6 +178,11 @@ window.addEventListener('keydown',event=>{
   if(event.code==='Escape') {
     event.preventDefault()
     if(!event.repeat) pause()
+    return
+  }
+  if(event.code==='KeyF') {
+    event.preventDefault()
+    if(!event.repeat) quest.fire(player)
     return
   }
   if(!movement.has(event.code)) return
@@ -232,21 +254,30 @@ for(const [name,direction] of [['rise',1],['dive',-1]]) {
   })
 }
 id('surface').addEventListener('click',()=>{player.surfacing=true})
+trident.addEventListener('click',()=>{if(mode==='play') quest.fire(player)})
 
 function frame() {
   const now=performance.now()
   if(mode==='play') {
+    const dt=Math.min(.05,(now-previous)/1000)
     const down=(...codes)=>Number(codes.some(code=>keys.has(code)))
     swim(player,{
       forward:forward+down('KeyW','ArrowUp')-down('KeyS','ArrowDown'),
       side:side+down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),
       vertical:lift+down('Space')-down('KeyC'),
-    },Math.min(.05,(now-previous)/1000))
-    if(Math.hypot(player.x-exitX,player.z-exitZ)<.54 && Math.abs(player.y-1.5)<.78) pause(true)
-    const depth=player.y>=waterline?'At the surface':'Underwater'
+    },dt,quest.water)
+    if(quest.update(player,dt)) pause(true)
+    const depth=player.y>=quest.water?'At the surface':'Underwater'
+    trident.hidden=!quest.trident
+    tide.hidden=quest.tide<=0
+    const timer='↑ Tide · '+Math.ceil(quest.tide)+'s'
+    if(tide.textContent!==timer) tide.textContent=timer
+    const objective=quest.time<messageUntil?message:quest.opened.size===2?'Follow the dolphin to the pearl gate':
+      'Chests '+quest.opened.size+'/2 · Follow the dolphin'
+    if(treasureStatus.textContent!==objective) treasureStatus.textContent=objective
     if(id('depth').textContent!==depth) id('depth').textContent=depth
   }
-  reef.draw(player,now/1000)
+  reef.draw(player,now/1000,quest)
   previous=now
 }
 

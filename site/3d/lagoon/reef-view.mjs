@@ -10,10 +10,10 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js'
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js'
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder.js'
-import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder.js'
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 import { createSeaLife } from './sea-life.mjs'
-import { reef, cell, marker, wallTop, waterline } from './swim.mjs'
+import { createTreasureView } from './treasure-view.mjs'
+import { reef, cell, wallTop, waterline } from './swim.mjs'
 
 export function createReef(canvas) {
   const engine = new Engine(canvas,true,{},true)
@@ -106,7 +106,8 @@ export function createReef(canvas) {
   waves.uScale = waves.vScale = 7
   water.diffuseTexture = waves
   water.useAlphaFromDiffuseTexture = true
-  ground('lagoon waterline',waterline,water).alphaIndex=3
+  const surface=ground('lagoon waterline',waterline,water)
+  surface.alphaIndex=3
 
   const colors = ['#f178a5','#d44a83','#ed916f','#a67bda','#e776a1','#a966aa']
   const coral = colors.map((color,i)=>material('reef '+i,color))
@@ -145,15 +146,7 @@ export function createReef(canvas) {
   for(const group of parts) Mesh.MergeMeshes(group,true,true)
 
   const animateSeaLife = createSeaLife(scene,material)
-  const [ex,ez] = marker('E')
-  const pearl = material('pearl','#fff5e5',.65)
-  const gate = CreateTorus('pearl gate',{diameter:1.35,thickness:.12,tessellation:36},scene)
-  gate.rotation.x = Math.PI/2
-  gate.position.set(ex,1.5,ez)
-  gate.material = pearl
-  const gem = CreateIcoSphere('pearl',{radius:.20,subdivisions:2},scene)
-  gem.material = pearl
-  gem.position.set(ex,1.5,ez)
+  const drawTreasure=createTreasureView(scene,material,camera)
   const bubbleMaterial=material('bubble glow','#c9fcff',.32)
   bubbleMaterial.alpha=.65
   const open=reef.flatMap((row,z)=>Array.from(row,(ch,x)=>ch==='#'?null:[x,z]).filter(Boolean))
@@ -168,8 +161,10 @@ export function createReef(canvas) {
   const above = new Color4(.52,.83,.98,1)
   const look = Vector3.Zero()
   let seaLifeStart
-  function draw(player,time) {
-    const submerged=!!player && player.y < waterline
+  function draw(player,time,quest) {
+    const level=quest?.water??waterline
+    surface.position.y=level
+    const submerged=!!player && player.y < level
     scene.clearColor = submerged ? underwater : above
     sky.diffuse.set(1,submerged?.96:1,submerged?1.10:1)
     seaLifeStart??=time
@@ -180,8 +175,7 @@ export function createReef(canvas) {
     bubbles.forEach(({mesh,x,z},i)=>{
       mesh.position.set(x+.3*Math.sin(i+time),(.47*time+i*.71)%waterline,z+.24*Math.cos(i+time*.6))
     })
-    gem.position.y=1.5+.13*Math.sin(time*2)
-    gem.rotation.y=time
+    drawTreasure(quest,time)
     if(player) {
       const {x,y,z,yaw,pitch}=player
       camera.position.set(x,y,z)

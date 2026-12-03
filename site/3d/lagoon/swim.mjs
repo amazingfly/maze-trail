@@ -30,10 +30,11 @@ export function spawn() {
   return { x, y: 1.52, z, yaw: Math.PI/2, pitch: 0, vx: 0, vy: 0, vz: 0, surfacing: false }
 }
 
-export function reefContact(x,z) {
+export function reefContact(x,z,outerOnly=false) {
   for (let row = Math.floor((z-radius)/cell); row <= Math.floor((z+radius)/cell); row++) {
     for (let col = Math.floor((x-radius)/cell); col <= Math.floor((x+radius)/cell); col++) {
-      if (reef[row]?.[col] && reef[row][col] !== '#') continue
+      const interior=row>0 && row<reef.length-1 && col>0 && col<reef[0].length-1
+      if (interior && (outerOnly || reef[row][col]!=='#')) continue
       const dx = x - Math.max(col*cell, Math.min((col+1)*cell,x))
       const dz = z - Math.max(row*cell, Math.min((row+1)*cell,z))
       const distance = Math.hypot(dx,dz)
@@ -43,7 +44,19 @@ export function reefContact(x,z) {
   return null
 }
 
-export function swim(player, { forward=0, side=0, vertical=0 }, dt) {
+export function nearestWater({x,z}) {
+  if(!reefContact(x,z)) return {x,z}
+  let best, distance=Infinity
+  for(const [row,line] of reef.entries()) for(let col=0;col<line.length;col++) {
+    if(line[col]==='#') continue
+    const px=(col+.5)*cell, pz=(row+.5)*cell
+    const d=Math.hypot(x-px,z-pz)
+    if(d<distance) {distance=d;best={x:px,z:pz}}
+  }
+  return best
+}
+
+export function swim(player, { forward=0, side=0, vertical=0 }, dt, level=waterline) {
   if (vertical < 0) player.surfacing = false
   const {pitch} = player
   const forwardY = Math.sin(pitch)*forward
@@ -55,14 +68,21 @@ export function swim(player, { forward=0, side=0, vertical=0 }, dt) {
   const easing = 1-Math.exp(-dt*8)
   player.vx += ((sin*horizontal+cos*side)*2.45/thrust-player.vx)*easing
   player.vz += ((cos*horizontal-sin*side)*2.45/thrust-player.vz)*easing
-  const sink = player.y<waterline ? .068*Math.max(0,1-strength) : 0
+  const sink = player.y<level ? .068*Math.max(0,1-strength) : 0
   const lift = player.surfacing ? 1.5 : up*2.45/thrust-sink
   player.vy += (lift-player.vy)*easing
   const y = player.y + player.vy*dt
-  player.y = Math.max(bottomEye,Math.min(surfaceEye,y))
+  const surface=level+(surfaceEye-waterline)
+  const clearance=wallTop+.40
+  const overWall=player.y>=clearance && reefContact(player.x,player.z)
+  // Keep the swimmer above solid rock, then return to the nearest channel
+  // if the receding water no longer covers the wall.
+  if(overWall && surface<clearance) Object.assign(player,nearestWater(player))
+  const floor=overWall && surface>=clearance ? clearance : bottomEye
+  player.y = Math.max(floor,Math.min(surface,y))
   if (y !== player.y) {
     player.vy = 0
-    if (y >= surfaceEye) player.surfacing = false
+    if (y >= surface) player.surfacing = false
   }
-  slidePlayer(player,player.vx*dt,player.vz*dt,reefContact)
+  slidePlayer(player,player.vx*dt,player.vz*dt,(x,z)=>reefContact(x,z,player.y>=clearance))
 }
