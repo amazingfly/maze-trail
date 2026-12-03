@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE_ID = re.compile(r"mz1_[a-z2-7]{26}")
 DIFFICULTIES = {"preschool": ("First mazes", "★☆☆"), "easy": ("Easy", "★★☆"),
                 "challenge": ("Challenge", "★★★")}
+COMPANION_BOOKS = {"mermaid-lagoon": "Mermaid Lagoon", "christmas-workshop": "Christmas Workshop"}
 
 
 def build_book(book, records):
@@ -138,14 +139,17 @@ def main():
     before, shelf, after = index.split("<!-- home-books -->")
     (output / "index.html").write_text(before + shelf + after, encoding="utf-8")
     nested = (before + after).replace('href="./', 'href="../../').replace('src="./', 'src="../../')
-    lagoon = (nested.replace('<body>', '<body data-book="mermaid-lagoon">')
-              .replace('/books/dinosaur-adventures/#mazes', '/books/mermaid-lagoon/#mazes')
-              .replace('Choose a maze from Dinosaur Adventures', 'Choose a maze from Mermaid Lagoon')
-              .replace('<footer class="site-footer">', '<footer class="site-footer" hidden>'))
+    companion_pages = {
+        slug: (nested.replace('<body>', f'<body data-book="{slug}">')
+               .replace('/books/dinosaur-adventures/#mazes', f'/books/{slug}/#mazes')
+               .replace('Choose a maze from Dinosaur Adventures', f'Choose a maze from {title}')
+               .replace('<footer class="site-footer">', '<footer class="site-footer" hidden>'))
+        for slug, title in COMPANION_BOOKS.items()
+    }
     for record in records:
         route = output / "maze" / record.stem
         route.mkdir(parents=True)
-        page = lagoon if book_routes.get(record.stem) == "mermaid-lagoon" else nested
+        page = companion_pages.get(book_routes.get(record.stem), nested)
         (route / "index.html").write_text(page, encoding="utf-8")
     (output / ".nojekyll").touch()
     print(f"Built {len(records)} printed QR routes and {len(selected)} selector entries in {output}")

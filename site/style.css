@@ -405,3 +405,15 @@ body:has(.expanded-maze[open]) { overflow: hidden; }
 .book-shelf a:hover { outline: 2px solid #478879; }
 .book-shelf img { width: 48px; height: auto; flex: none; border-radius: 6px; }
 .board.board-framed { background: #fff; }
+
+.book-shelf a:nth-child(3) { background: #fce8e4; border-color: #e7c5b9; }
+@media (max-width: 540px) {
+  .book-shelf a {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    text-align: center;
+    font-size: .85rem;
+    overflow-wrap: anywhere;
+  }
+}

@@ -93,3 +93,8 @@
 .lagoon .book-jumps a { background: #d6eeeb; border-color: #b9dfda; }
 .lagoon .maze-card { background: #fff; border-color: #c0e2dd; }
 .lagoon :is(.maze-card, .book-jumps a):hover { background: #cfeee8; }
+
+.christmas { background: #fff5e9; }
+.christmas .cover-art { box-shadow: 0 5px 0 #e6c8ab; }
+.christmas .cover-button { background: #963c39; box-shadow: 0 3px 0 #702522; }
+.christmas .book-jumps a { background: #e4efe3; }
