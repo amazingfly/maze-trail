@@ -168,7 +168,8 @@ export function createReef(canvas) {
     scene.clearColor = submerged ? underwater : above
     sky.diffuse.set(1,submerged?.96:1,submerged?1.10:1)
     seaLifeStart??=time
-    animateSeaLife(time-seaLifeStart,player)
+    const lure=quest?.lure && quest.time>=quest.lure.start?quest.lure:null
+    animateSeaLife(time-seaLifeStart,player,lure)
     waves.uOffset=time*.021
     lightPattern.uOffset=time*.032
     lightPattern.vOffset=time*.017

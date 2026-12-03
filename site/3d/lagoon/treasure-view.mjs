@@ -73,8 +73,7 @@ export function createTreasureView(scene,material,camera) {
     box('clasp',lid,gold,0,.017,.434,.095,.14,.023)
     const reward=spot.kind==='trident'?trident(root,.52):crystal('portal gem',root,pearl,0,.62,0,.175)
     reward.position.y=.62
-    const beacon=add(CreateCylinder('treasure shimmer',{height:3.15,diameterTop:.08,diameterBottom:.29,tessellation:8},scene),root,light,0,1.85,0)
-    return {lid,reward,beacon,openedAt:null}
+    return {lid,reward,openedAt:null}
   })
 
   const gate=add(CreateTorus('pearl gate',{diameter:1.35,thickness:.12,tessellation:36},scene),
@@ -93,6 +92,14 @@ export function createTreasureView(scene,material,camera) {
     const spark=crystal('prism spark',null,mat,0,0,0,.044)
     return {mesh,spark}
   })
+  const lureRoot=new TransformNode('rainbow lure',scene)
+  const ripples=rainbow.map((_,i)=>{
+    const mat=beam[i].mesh.material
+    return add(CreateTorus('lure ripple',{diameter:1,thickness:.023,tessellation:38},scene),lureRoot,mat,0,0,0)
+  })
+  const motes=Array.from({length:12},(_,i)=>
+    crystal('lure mote',lureRoot,beam[i%rainbow.length].mesh.material,0,0,0,.035+(i%3)*.01)
+  )
   const dolphin=new TransformNode('guide dolphin',scene)
   const blue=material('dolphin back','#4188b2',.14)
   const belly=material('dolphin belly','#c1e9f4',.19)
@@ -129,7 +136,7 @@ export function createTreasureView(scene,material,camera) {
       root.rotation.y=time*1.35+i
     })
     chestViews.forEach((view,i)=>{
-      const {lid,reward,beacon}=view
+      const {lid,reward}=view
       const opened=quest?.opened.has(i)
       if(opened) view.openedAt??=elapsed
       const age=elapsed-(view.openedAt??elapsed)
@@ -137,7 +144,6 @@ export function createTreasureView(scene,material,camera) {
       reward.setEnabled(!!opened && age<1.18)
       reward.position.y=.57+age*.41
       reward.rotation.y=time*2
-      beacon.setEnabled(!!quest?.reveal && !opened)
     })
     gate.material=quest?.portalOpen?active:locked
     key.setEnabled(!!quest?.portalOpen)
@@ -160,6 +166,27 @@ export function createTreasureView(scene,material,camera) {
       spark.position.set(pulse.x+pulse.dx*span+sideX,pulse.y+pulse.dy*span+Math.sin(time*19+i)*.10,pulse.z+pulse.dz*span+sideZ)
       spark.rotation.y=time*6
     })
+    const lure=quest?.lure
+    const lureAge=lure ? elapsed-lure.start : -1
+    lureRoot.setEnabled(lureAge>=0)
+    if(lureAge>=0) {
+      lureRoot.position.set(lure.x,lure.y,lure.z)
+      const fade=Math.min(1,(lure.expiry-elapsed)*.63)
+      const intro=Math.min(1,lureAge*3.7)
+      lureRoot.scaling.setAll(Math.max(.001,fade*intro))
+      ripples.forEach((ring,i)=>{
+        const cycle=(lureAge*.66+i/ripples.length)%1
+        ring.scaling.setAll(.27+cycle*1.31)
+        ring.rotation.set(.32*Math.sin(lureAge+i),lureAge*.94+i,.42*Math.cos(lureAge*.8+i))
+        ring.position.y=(cycle-.5)*.65
+      })
+      motes.forEach((mote,i)=>{
+        const phase=elapsed*(.83+i%3*.24)+i*2.4
+        const radius=.19+(i%4)*.115
+        mote.position.set(Math.cos(phase)*radius,Math.sin(phase*1.5+i)*.42,Math.sin(phase)*radius)
+        mote.rotation.y=elapsed*3+i
+      })
+    }
     dolphin.setEnabled(!!quest)
     if(quest) {
       const d=quest.dolphin

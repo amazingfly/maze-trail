@@ -1,5 +1,6 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js'
+import { reefPath, visiblePath } from './treasure.mjs'
 import { makeReefRoute, reefRoutePoint } from './reef-roaming.mjs'
 
 export function createSeaLife(scene, material) {
@@ -19,6 +20,9 @@ export function createSeaLife(scene, material) {
   const bell = material('jelly bell','#f9a7ed',.29)
   const tendril = material('jelly tentacles','#e387cf',.23)
   bell.alpha=lilac.alpha=.76
+  const prism=['#ff84b3','#ffba70','#fff485','#82ffd4','#6ddfff','#b98aff'].map(
+    (color,i)=>material('prism scales '+i,color,.27)
+  )
 
   function part(parent,name,mat,x,y,z,sx,sy,sz) {
     const mesh=CreateSphere(name,{diameter:2,segments:8},scene)
@@ -178,6 +182,79 @@ export function createSeaLife(scene, material) {
     }}
   }
 
+  function setPrism(member,time) {
+    const color=time===null?-1:(Math.floor(time*3+member.phase)%prism.length)
+    if(color===member.color) return
+    member.color=color
+    member.pigments??=member.model.root.getChildMeshes().filter(mesh=>
+      mesh.material && mesh.material!==cream && mesh.material!==pupil && mesh.material.alpha===1
+    ).map(mesh=>({mesh,material:mesh.material}))
+    member.pigments.forEach(({mesh,material},index)=>{
+      mesh.material=color<0?material:prism[(color+index%2)%prism.length]
+    })
+  }
+
+  function lureDestination(lure,member) {
+    const angle=member.phase*12.819
+    for(const radius of [.86+(member.phase%1)*.64,.64,.34]) {
+      const target={x:lure.x+Math.cos(angle)*radius,z:lure.z+Math.sin(angle)*radius}
+      if(visiblePath(lure,target)) return target
+    }
+    return {x:lure.x,z:lure.z}
+  }
+
+  function reactToLure(member,lure,time,dt,sideways) {
+    const position=member.model.root.position
+    if(!member.started) return false
+    if(lure && member.lure!==lure && Math.hypot(position.x-lure.x,position.z-lure.z)<5.6 &&
+      (member.checked!==lure || time>=member.nextCheck)) {
+      member.checked=lure
+      member.nextCheck=time+1.2
+      const target=lureDestination(lure,member)
+      const route=reefPath(position,target)
+      let distance=0, last=position
+      for(const point of route) {
+        distance+=Math.hypot(point.x-last.x,point.z-last.z)
+        last=point
+      }
+      if(route.length && distance<8) {
+        member.home??=position.clone()
+        member.lure=lure
+        member.route=route
+      }
+    }
+    if(!member.home) return false
+    if(member.lure && member.lure!==lure) {
+      member.lure=null
+      member.route=reefPath(position,member.home)
+      setPrism(member,null)
+    }
+    const point=member.route[0]
+    if(point) {
+      const dx=point.x-position.x, dz=point.z-position.z
+      const distance=Math.hypot(dx,dz)
+      const speed=(sideways?.92:1.54)*(.84+(member.phase%1)*.23)
+      const step=Math.min(distance,dt*speed)
+      if(distance>.002) {
+        position.x+=dx*step/distance
+        position.z+=dz*step/distance
+        const turn=Math.atan2(dx,dz)-member.heading
+        member.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*7))
+      }
+      if(step===distance) member.route.shift()
+    }
+    const desired=member.lure && !sideways ?
+      Math.min(2.65,Math.max(.58,member.lure.y)) + Math.sin(member.phase*3)*.26 :
+      member.home.y
+    position.y+=(desired-position.y)*Math.min(1,dt*2)
+    if(member.lure) setPrism(member,time)
+    else if(!member.route.length && Math.abs(position.y-member.home.y)<.035) {
+      position.copyFrom(member.home)
+      member.home=null
+    }
+    return true
+  }
+
   function group(start,seed,speed,models,{height=1.42,gap=.47,width=.27,
     depth=.19,bob=.11,sideways=false}={}) {
     const route=makeReefRoute(start,seed)
@@ -192,29 +269,38 @@ export function createSeaLife(scene, material) {
         lane:paired ? side*width : index===0 ? 0 : side*width,
         level:height+(index%3-1)*depth,
         heading:undefined,
+        delay:0,
+        color:-1,
       }
     })
     let previousTime
     const sidewaysTurn=sideways?Math.PI/2:0
-    return (time,player)=>{
+    return (time,player,lure)=>{
       const dt=previousTime===undefined?0:Math.min(.08,Math.max(0,time-previousTime))
       previousTime=time
-      const lead=time*speed+Math.sin(time*.65+seed*.31)*speed*.38
       for(const member of members) {
         const {model,phase}=member
-        const distance=lead-member.lag+Math.sin(time*1.15+phase)*.085
-        const point=reefRoutePoint(route,distance)
-        const near=reefRoutePoint(route,distance-.12)
-        const ahead=reefRoutePoint(route,distance+.16)
-        const dx=ahead.x-near.x, dz=ahead.z-near.z
-        const bearing=Math.hypot(dx,dz)>.002 ? Math.atan2(dx,dz) : (member.heading??0)
-        member.heading??=bearing
-        const change=bearing-member.heading
-        member.heading+=Math.atan2(Math.sin(change),Math.cos(change))*(1-Math.exp(-dt*7))
-        const lane=member.lane+Math.sin(time*1.37+phase)*.04
-        model.root.position.set(point.x+lane*Math.cos(member.heading),
-          member.level+Math.sin(time*1.8+phase)*bob,point.z-lane*Math.sin(member.heading))
-        const nearby=!player || Math.hypot(point.x-player.x,point.z-player.z)<8.5
+        const reacting=reactToLure(member,lure,time,dt,sideways)
+        if(reacting) member.delay+=dt
+        else {
+          const patrolTime=time-member.delay
+          const lead=patrolTime*speed+Math.sin(patrolTime*.65+seed*.31)*speed*.38
+          const distance=lead-member.lag+Math.sin(patrolTime*1.15+phase)*.085
+          const point=reefRoutePoint(route,distance)
+          const near=reefRoutePoint(route,distance-.12)
+          const ahead=reefRoutePoint(route,distance+.16)
+          const dx=ahead.x-near.x, dz=ahead.z-near.z
+          const bearing=Math.hypot(dx,dz)>.002 ? Math.atan2(dx,dz) : (member.heading??0)
+          member.heading??=bearing
+          const change=bearing-member.heading
+          member.heading+=Math.atan2(Math.sin(change),Math.cos(change))*(1-Math.exp(-dt*7))
+          const lane=member.lane+Math.sin(time*1.37+phase)*.04
+          model.root.position.set(point.x+lane*Math.cos(member.heading),
+            member.level+Math.sin(patrolTime*1.8+phase)*bob,point.z-lane*Math.sin(member.heading))
+          member.started=true
+        }
+        const {x,z}=model.root.position
+        const nearby=!player || Math.hypot(x-player.x,z-player.z)<8.5
         model.root.setEnabled(nearby)
         if(!nearby) continue
         model.root.rotation.y=member.heading+sidewaysTurn
@@ -226,7 +312,7 @@ export function createSeaLife(scene, material) {
   function schools(multiplier,seedOffset=0) {
     const shoal=(start,seed,speed,models,options)=>{
       const move=group(start,seed+seedOffset,speed,models,options)
-      return (time,player)=>move(time*multiplier+seedOffset*.11,player)
+      return (time,player,lure)=>move(time*multiplier+seedOffset*.11,player,lure)
     }
     return [
       shoal([3,1],50,.84,[fish(orange,cream),fish(violet,lime),fish(yellow,blue)]),
@@ -244,5 +330,5 @@ export function createSeaLife(scene, material) {
     ]
   }
   const groups=[...schools(1),...schools(.5,187)]
-  return (time,player)=>groups.forEach(group=>group(time,player))
+  return (time,player,lure)=>groups.forEach(group=>group(time,player,lure))
 }

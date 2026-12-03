@@ -29,7 +29,7 @@ export function visiblePath(a,b,aboveWalls=false) {
   return true
 }
 
-function pathTo(from,to) {
+export function reefPath(from,to) {
   const start=nearestWater(from), goal=nearestWater(to)
   if(visiblePath(start,goal)) return [goal]
   const sx=Math.floor(start.x/cell), sz=Math.floor(start.z/cell)
@@ -61,7 +61,7 @@ function guideTarget(from,opened) {
   let best=portal, shortest=Infinity
   chests.forEach((chest,index)=>{
     if(opened.has(index)) return
-    const route=pathTo(from,chest), length=routeLength(from,route)
+    const route=reefPath(from,chest), length=routeLength(from,route)
     if(length<shortest) {best=chest;shortest=length}
   })
   return best
@@ -76,7 +76,7 @@ export class LagoonTreasure {
     this.tideStart=waterline
     this.time=0
     this.pulse=null
-    this.reveal=0
+    this.lure=null
     this.dolphin={...spot(2,1,1.24),yaw:Math.PI/2,state:'return',wait:0,route:[],nextPlan:0}
   }
 
@@ -89,18 +89,23 @@ export class LagoonTreasure {
     const {x,y,z,yaw,pitch}=player
     this.pulse={x,y,z,age:0,dx:Math.sin(yaw)*Math.cos(pitch),dy:Math.sin(pitch),dz:Math.cos(yaw)*Math.cos(pitch),length:0}
     const p=this.pulse
-    for(let d=.1;d<=5;d+=.09) {
-      if(!visiblePath(p,{x:x+p.dx*d,y:y+p.dy*d,z:z+p.dz*d},true)) break
+    for(let d=.045;d<=7;d+=.045) {
+      const height=y+p.dy*d
+      if(height<.12 || height>Math.max(y,this.water) ||
+        reefContact(x+p.dx*d,z+p.dz*d,height>wallTop+.08)) break
       p.length=d
     }
-    this.reveal=5
+    const impact={x:x+p.dx*p.length,y:y+p.dy*p.length,z:z+p.dz*p.length}
+    const safe=nearestWater(impact)
+    this.lure={...safe,y:Math.max(.42,Math.min(this.water-.2,impact.y)),
+      start:this.time+Math.min(.2,p.length/35), expiry:this.time+20+Math.min(.2,p.length/35)}
     this.emit('pulse')
   }
 
   update(player,dt) {
     this.time+=dt
     this.tide=Math.max(0,this.tide-dt)
-    this.reveal=Math.max(0,this.reveal-dt)
+    if(this.lure && this.time>=this.lure.expiry) this.lure=null
     if(this.pulse) {
       this.pulse.age+=dt
       if(this.pulse.age>=.65) this.pulse=null
@@ -138,7 +143,7 @@ export class LagoonTreasure {
       this.emit('dolphin')
       const target=guideTarget(swimmer,this.opened)
       dolphin.state='lead'
-      dolphin.route=pathTo(dolphin,target)
+      dolphin.route=reefPath(dolphin,target)
       dolphin.goal=target
     }
     if(dolphin.state==='turn') {
@@ -155,7 +160,7 @@ export class LagoonTreasure {
         return
       }
       if(this.time>=dolphin.nextPlan || !dolphin.route.length) {
-        dolphin.route=pathTo(dolphin,swimmer)
+        dolphin.route=reefPath(dolphin,swimmer)
         dolphin.nextPlan=this.time+.27
       }
       this.moveDolphin(dt,1.55)
@@ -164,7 +169,7 @@ export class LagoonTreasure {
     if(!canSee || distance(dolphin,dolphin.goal)<.68) {
       dolphin.state='turn'
       dolphin.wait=1
-      const next=pathTo(dolphin,swimmer).find(p=>distance(dolphin,p)>.11)??swimmer
+      const next=reefPath(dolphin,swimmer).find(p=>distance(dolphin,p)>.11)??swimmer
       dolphin.turn=Math.atan2(next.x-dolphin.x,next.z-dolphin.z)
       return
     }

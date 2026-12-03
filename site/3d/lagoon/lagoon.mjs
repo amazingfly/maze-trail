@@ -129,7 +129,7 @@ function setMode(next) {
 function treasureCue(cue) {
   audio.play(cue)
   const text={gem:'Tide sapphire collected. The water is rising!',
-    key:'Portal gem found. The pearl gate is open.',trident:'Prism trident found. Fire it to reveal treasure.'}[cue]
+    key:'Portal gem found. The pearl gate is open.',trident:'Prism trident found. Fire a rainbow lure for the sea creatures.'}[cue]
   if(text) {message=text;messageUntil=quest.time+3.5}
 }
 
@@ -269,6 +269,9 @@ function frame() {
     if(quest.update(player,dt)) pause(true)
     const depth=player.y>=quest.water?'At the surface':'Underwater'
     trident.hidden=!quest.trident
+    const lureTime=quest.lure ? Math.ceil(quest.lure.expiry-Math.max(quest.time,quest.lure.start)) : 0
+    const tridentLabel=lureTime?'✦ Rainbow lure · '+lureTime+'s':'✦ Prism trident'
+    if(trident.textContent!==tridentLabel) trident.textContent=tridentLabel
     tide.hidden=quest.tide<=0
     const timer='↑ Tide · '+Math.ceil(quest.tide)+'s'
     if(tide.textContent!==timer) tide.textContent=timer
