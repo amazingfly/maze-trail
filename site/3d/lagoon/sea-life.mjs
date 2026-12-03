@@ -1,12 +1,16 @@
-import { Vector3 } from '@babylonjs/core/Maths/math.vector.js'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js'
-import { cell } from './swim.mjs'
+import { makeReefRoute, reefRoutePoint } from './reef-roaming.mjs'
 
 export function createSeaLife(scene, material) {
   const orange = material('tangerine scales','#ff9940',.18)
   const yellow = material('lemon scales','#fddd50',.16)
   const blue = material('blue scales','#2aaec4',.15)
+  const violet = material('violet scales','#a86afb',.20)
+  const lime = material('lime scales','#9ee865',.18)
+  const coral = material('coral body','#f16063',.16)
+  const deepCoral = material('coral shading','#ba455e',.13)
+  const lilac = material('lilac bell','#bca2ff',.31)
   const cream = material('pale markings','#fff1db',.16)
   const pupil = material('eyes','#182342')
   const green = material('turtle skin','#8ac278',.10)
@@ -14,7 +18,7 @@ export function createSeaLife(scene, material) {
   const scute = material('shell plates','#a6c86e',.12)
   const bell = material('jelly bell','#f9a7ed',.29)
   const tendril = material('jelly tentacles','#e387cf',.23)
-  bell.alpha=.76
+  bell.alpha=lilac.alpha=.76
 
   function part(parent,name,mat,x,y,z,sx,sy,sz) {
     const mesh=CreateSphere(name,{diameter:2,segments:8},scene)
@@ -68,9 +72,9 @@ export function createSeaLife(scene, material) {
       for(const {pivot,side} of paddles) pivot.rotation.z=side*(.1+Math.sin(time*3+phase)*.48)
     }}
   }
-  function jellyfish() {
+  function jellyfish(bellMaterial=bell) {
     const root=new TransformNode('moon jelly',scene)
-    const dome=part(root,'bell',bell,0,0,0,.255,.16,.255)
+    const dome=part(root,'bell',bellMaterial,0,0,0,.255,.16,.255)
     const arms=[]
     for(let i=0;i<6;i++) {
       const angle=i*Math.PI/3
@@ -86,34 +90,144 @@ export function createSeaLife(scene, material) {
     }}
   }
 
-  function patrol(model,from,to,height,period,phase,offset=0) {
-    const start=new Vector3((from[0]+.5)*cell,height,(from[1]+.5)*cell)
-    const end=new Vector3((to[0]+.5)*cell,height,(to[1]+.5)*cell)
-    const heading=Math.atan2(end.x-start.x,end.z-start.z)
-    return time=>{
-      const angle=time*2*Math.PI/period+phase
-      const mix=.5-.5*Math.cos(angle)
-      Vector3.LerpToRef(start,end,mix,model.root.position)
-      model.root.position.x+=offset*Math.cos(heading)
-      model.root.position.z-=offset*Math.sin(heading)
-      model.root.position.y+=Math.sin(time*1.8+phase)*.13
-      // Turn during the slowdown at the ends of the swim rather than snapping.
-      model.root.rotation.y=heading+Math.PI*.5*(1-Math.tanh(6*Math.sin(angle)))
+  function octopus() {
+    const root=new TransformNode('reef octopus',scene)
+    part(root,'octopus mantle',violet,0,.15,0,.27,.30,.29)
+    part(root,'octopus face',violet,0,.005,.12,.235,.16,.21)
+    eyes(root,.145,.075,.257)
+    const arms=[]
+    for(let i=0;i<8;i++) {
+      const pivot=new TransformNode('octopus arm',scene)
+      pivot.parent=root
+      pivot.rotation.y=i*Math.PI/4
+      const base=part(pivot,'arm base',violet,0,-.139,.24,.065,.055,.155)
+      base.rotation.x=.28
+      const tip=part(pivot,'arm tip',violet,0,-.18,.41,.04,.041,.106)
+      for(const z of [.27,.35,.42]) part(pivot,'sucker',cream,0,-.18,z,.024,.017,.025)
+      arms.push({pivot,tip})
+    }
+    return {root,animate(time,phase) {
+      arms.forEach(({pivot,tip},i)=>{
+        const beat=time*3.3+phase-i*.70
+        pivot.rotation.x=.34+Math.sin(beat)*.29
+        tip.rotation.x=Math.cos(beat)*.42
+      })
+    }}
+  }
+
+  function ray() {
+    const root=new TransformNode('spotted ray',scene)
+    part(root,'ray body',blue,0,0,0,.24,.092,.34)
+    eyes(root,.14,.054,.205)
+    const wings=[]
+    for(const side of [-1,1]) {
+      const wing=new TransformNode('ray wing',scene)
+      wing.parent=root
+      wing.position.x=side*.10
+      part(wing,'wing fin',blue,side*.26,0,-.025,.34,.044,.25).rotation.y=side*-.27
+      for(const [x,z] of [[.16,.09],[.30,-.09],[.37,.04]]) part(wing,'wing spot',cream,side*x,.037,z,.033,.012,.028)
+      wings.push({wing,side})
+    }
+    const tail=part(root,'ray tail',blue,0,-.012,-.47,.023,.018,.28)
+    return {root,animate(time,phase) {
+      const beat=Math.sin(time*3.45+phase)
+      wings.forEach(({wing,side})=>{wing.rotation.z=side*beat*.40})
+      tail.rotation.y=Math.sin(time*3.45+phase-.7)*.20
+    }}
+  }
+
+  function seahorse() {
+    const root=new TransformNode('golden seahorse',scene)
+    part(root,'seahorse body',yellow,0,0,0,.12,.218,.125)
+    part(root,'seahorse head',yellow,0,.225,.052,.098,.111,.114)
+    part(root,'snout',orange,0,.196,.157,.052,.044,.105)
+    eyes(root,.074,.245,.102)
+    const fin=part(root,'seahorse dorsal fin',orange,0,.015,-.121,.025,.104,.073)
+    for(let i=0;i<7;i++) {
+      const a=i*.66
+      const r=.104-i*.009
+      part(root,'curling tail',yellow,0,-.248-r*Math.sin(a),r*Math.cos(a)-.05,.039,.054,.041)
+    }
+    return {root,animate(time,phase) {fin.rotation.y=Math.sin(time*17+phase)*.55}}
+  }
+
+  function crab() {
+    const root=new TransformNode('shore crab',scene)
+    part(root,'crab shell',coral,0,.155,0,.231,.105,.158)
+    const legs=[]
+    for(const side of [-1,1]) {
+      for(let i=0;i<4;i++) {
+        const hinge=new TransformNode('crab leg',scene)
+        hinge.parent=root
+        hinge.position.set(side*.15,.075,(i-1.5)*.073)
+        part(hinge,'crab leg segment',deepCoral,side*.099,-.016,0,.13,.026,.027).rotation.z=-side*.27
+        legs.push({hinge,side,i})
+      }
+      part(root,'claw arm',deepCoral,side*.175,.125,.142,.051,.046,.111)
+      part(root,'claw',coral,side*.205,.136,.228,.086,.060,.089)
+      part(root,'claw tip',coral,side*.24,.153,.28,.033,.03,.057)
+      part(root,'eye stalk',coral,side*.09,.245,.088,.027,.057,.024)
+    }
+    eyes(root,.087,.279,.098)
+    return {root,animate(time,phase) {
+      legs.forEach(({hinge,side,i})=>{
+        const beat=Math.sin(time*12+phase+(i+side)*1.65)
+        hinge.rotation.y=side*beat*.31
+        hinge.rotation.z=side*Math.max(0,beat)*.23
+      })
+    }}
+  }
+
+  function roam(model,start,seed,height,speed,{offset=0,bob=.13,scale=1,sideways=false}={}) {
+    const route=makeReefRoute(start,seed)
+    model.root.scaling.setAll(scale)
+    let previousTime, heading
+    return (time,player)=>{
+      const dt=previousTime===undefined?0:Math.min(.08,Math.max(0,time-previousTime))
+      previousTime=time
+      const phase=seed*.31
+      const distance=time*speed+Math.sin(time*.65+phase)*speed*.38
+      const point=reefRoutePoint(route,distance)
+      const near=reefRoutePoint(route,distance-.12)
+      const ahead=reefRoutePoint(route,distance+.16)
+      const dx=ahead.x-near.x, dz=ahead.z-near.z
+      const bearing=Math.hypot(dx,dz)>.002 ? Math.atan2(dx,dz) : (heading??0)
+      const forwardOffset=sideways?Math.PI/2:0
+      const turn=bearing+forwardOffset
+      heading??=turn
+      heading+=Math.atan2(Math.sin(turn-heading),Math.cos(turn-heading))*(1-Math.exp(-dt*7))
+      const bodyBearing=heading-forwardOffset
+      model.root.position.set(point.x+offset*Math.cos(bodyBearing),
+        height+Math.sin(time*1.8+phase)*bob,point.z-offset*Math.sin(bodyBearing))
+      const nearby=!player || Math.hypot(point.x-player.x,point.z-player.z)<11
+      model.root.setEnabled(nearby)
+      if(!nearby) return
+      model.root.rotation.y=heading
       model.animate(time,phase)
     }
   }
 
   const moves=[
-    patrol(fish(orange,cream),[2,1],[4,1],1.42,7.2,.5,-.28),
-    patrol(fish(orange,cream),[2,1],[4,1],1.68,7.2,.25,.21),
-    patrol(fish(yellow,blue),[2,1],[4,1],1.28,7.2,.9,.04),
-    patrol(turtle(),[5,2],[5,4],1.31,14,1.2),
-    patrol(fish(blue,yellow),[1,3],[4,3],1.25,9,.9),
-    patrol(fish(yellow,cream),[2,9],[4,9],1.05,11,.8),
-    patrol(turtle(),[7,9],[11,9],1.55,18,1.2),
-    patrol(jellyfish(),[3,5],[5,5],2.19,16,.3,-.28),
-    patrol(jellyfish(),[9,9],[10,9],2.36,14,1.4,.30),
-    patrol(fish(blue,cream),[11,8],[11,9],1.1,8,2.3,-.30),
+    roam(fish(orange,cream),[2,1],50,1.42,.84,{offset:-.24}),
+    roam(fish(violet,lime),[2,1],50,1.68,.84,{offset:.21,scale:.8}),
+    roam(fish(yellow,blue),[3,1],11,1.25,.69),
+    roam(fish(blue,yellow),[1,3],9,1.23,.95),
+    roam(fish(lime,orange),[5,5],26,1.68,.78),
+    roam(fish(violet,cream),[9,9],32,1.02,.99),
+    roam(fish(blue,violet),[11,8],45,1.38,1.04),
+    roam(turtle(),[5,2],23,1.26,.53),
+    roam(turtle(),[7,9],31,1.54,.45),
+    roam(jellyfish(),[3,5],18,2.19,.46),
+    roam(jellyfish(lilac),[9,9],54,2.39,.39,{offset:.23,scale:.78}),
+    roam(jellyfish(),[9,1],57,2.11,.32,{scale:.84}),
+    roam(octopus(),[4,3],47,.83,.44),
+    roam(octopus(),[9,7],15,.68,.37,{scale:.76}),
+    roam(ray(),[6,5],39,1.23,.79),
+    roam(seahorse(),[11,7],24,1.81,.42),
+    roam(seahorse(),[1,8],46,1.50,.48,{scale:.86}),
+    roam(crab(),[2,1],33,0,.56,{offset:.37,bob:0,sideways:true}),
+    roam(crab(),[3,5],68,0,.49,{offset:-.34,bob:0,sideways:true}),
+    roam(crab(),[8,9],79,0,.63,{offset:.29,bob:0,sideways:true,scale:.83}),
   ]
-  return time=>moves.forEach(move=>move(time))
+  return (time,player)=>moves.forEach(move=>move(time,player))
 }

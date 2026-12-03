@@ -167,11 +167,13 @@ export function createReef(canvas) {
   const underwater = new Color4(.45,.84,.87,1)
   const above = new Color4(.52,.83,.98,1)
   const look = Vector3.Zero()
+  let seaLifeStart
   function draw(player,time) {
     const submerged=!!player && player.y < waterline
     scene.clearColor = submerged ? underwater : above
     sky.diffuse.set(1,submerged?.96:1,submerged?1.10:1)
-    animateSeaLife(time)
+    seaLifeStart??=time
+    animateSeaLife(time-seaLifeStart,player)
     waves.uOffset=time*.021
     lightPattern.uOffset=time*.032
     lightPattern.vOffset=time*.017
