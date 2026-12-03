@@ -178,56 +178,64 @@ export function createSeaLife(scene, material) {
     }}
   }
 
-  function roam(model,start,seed,height,speed,{offset=0,bob=.13,scale=1,sideways=false}={}) {
+  function group(start,seed,speed,models,{height=1.42,gap=.47,width=.27,
+    depth=.19,bob=.11,sideways=false}={}) {
     const route=makeReefRoute(start,seed)
-    model.root.scaling.setAll(scale)
-    let previousTime, heading
+    const members=models.map((model,index)=>{
+      const side=index%2?1:-1
+      const paired=models.length===2
+      model.root.scaling.setAll(index===0?1:.88+.035*(index%3))
+      return {
+        model,
+        phase:seed*.31+index*1.74,
+        lag:index*gap,
+        lane:paired ? side*width : index===0 ? 0 : side*width,
+        level:height+(index%3-1)*depth,
+        heading:undefined,
+      }
+    })
+    let previousTime
+    const sidewaysTurn=sideways?Math.PI/2:0
     return (time,player)=>{
       const dt=previousTime===undefined?0:Math.min(.08,Math.max(0,time-previousTime))
       previousTime=time
-      const phase=seed*.31
-      const distance=time*speed+Math.sin(time*.65+phase)*speed*.38
-      const point=reefRoutePoint(route,distance)
-      const near=reefRoutePoint(route,distance-.12)
-      const ahead=reefRoutePoint(route,distance+.16)
-      const dx=ahead.x-near.x, dz=ahead.z-near.z
-      const bearing=Math.hypot(dx,dz)>.002 ? Math.atan2(dx,dz) : (heading??0)
-      const forwardOffset=sideways?Math.PI/2:0
-      const turn=bearing+forwardOffset
-      heading??=turn
-      heading+=Math.atan2(Math.sin(turn-heading),Math.cos(turn-heading))*(1-Math.exp(-dt*7))
-      const bodyBearing=heading-forwardOffset
-      model.root.position.set(point.x+offset*Math.cos(bodyBearing),
-        height+Math.sin(time*1.8+phase)*bob,point.z-offset*Math.sin(bodyBearing))
-      const nearby=!player || Math.hypot(point.x-player.x,point.z-player.z)<11
-      model.root.setEnabled(nearby)
-      if(!nearby) return
-      model.root.rotation.y=heading
-      model.animate(time,phase)
+      const lead=time*speed+Math.sin(time*.65+seed*.31)*speed*.38
+      for(const member of members) {
+        const {model,phase}=member
+        const distance=lead-member.lag+Math.sin(time*1.15+phase)*.085
+        const point=reefRoutePoint(route,distance)
+        const near=reefRoutePoint(route,distance-.12)
+        const ahead=reefRoutePoint(route,distance+.16)
+        const dx=ahead.x-near.x, dz=ahead.z-near.z
+        const bearing=Math.hypot(dx,dz)>.002 ? Math.atan2(dx,dz) : (member.heading??0)
+        member.heading??=bearing
+        const change=bearing-member.heading
+        member.heading+=Math.atan2(Math.sin(change),Math.cos(change))*(1-Math.exp(-dt*7))
+        const lane=member.lane+Math.sin(time*1.37+phase)*.04
+        model.root.position.set(point.x+lane*Math.cos(member.heading),
+          member.level+Math.sin(time*1.8+phase)*bob,point.z-lane*Math.sin(member.heading))
+        const nearby=!player || Math.hypot(point.x-player.x,point.z-player.z)<11
+        model.root.setEnabled(nearby)
+        if(!nearby) continue
+        model.root.rotation.y=member.heading+sidewaysTurn
+        model.animate(time,phase)
+      }
     }
   }
 
-  const moves=[
-    roam(fish(orange,cream),[2,1],50,1.42,.84,{offset:-.24}),
-    roam(fish(violet,lime),[2,1],50,1.68,.84,{offset:.21,scale:.8}),
-    roam(fish(yellow,blue),[3,1],11,1.25,.69),
-    roam(fish(blue,yellow),[1,3],9,1.23,.95),
-    roam(fish(lime,orange),[5,5],26,1.68,.78),
-    roam(fish(violet,cream),[9,9],32,1.02,.99),
-    roam(fish(blue,violet),[11,8],45,1.38,1.04),
-    roam(turtle(),[5,2],23,1.26,.53),
-    roam(turtle(),[7,9],31,1.54,.45),
-    roam(jellyfish(),[3,5],18,2.19,.46),
-    roam(jellyfish(lilac),[9,9],54,2.39,.39,{offset:.23,scale:.78}),
-    roam(jellyfish(),[9,1],57,2.11,.32,{scale:.84}),
-    roam(octopus(),[4,3],47,.83,.44),
-    roam(octopus(),[9,7],15,.68,.37,{scale:.76}),
-    roam(ray(),[6,5],39,1.23,.79),
-    roam(seahorse(),[11,7],24,1.81,.42),
-    roam(seahorse(),[1,8],46,1.50,.48,{scale:.86}),
-    roam(crab(),[2,1],33,0,.56,{offset:.37,bob:0,sideways:true}),
-    roam(crab(),[3,5],68,0,.49,{offset:-.34,bob:0,sideways:true}),
-    roam(crab(),[8,9],79,0,.63,{offset:.29,bob:0,sideways:true,scale:.83}),
+  const schools=[
+    group([3,1],50,.84,[fish(orange,cream),fish(violet,lime),fish(yellow,blue)]),
+    group([2,3],9,.95,[fish(blue,yellow),fish(lime,orange),fish(blue,cream)],{height:1.22}),
+    group([6,5],26,.78,[fish(lime,orange),fish(yellow,blue),fish(violet,cream)],{height:1.68}),
+    group([10,9],32,.99,[fish(violet,cream),fish(blue,violet),fish(orange,cream)],{height:1.30}),
+    group([5,2],23,.53,[turtle(),turtle()],{height:1.26,gap:.80}),
+    group([4,5],18,.46,[jellyfish(),jellyfish(lilac),jellyfish()],{height:2.20,depth:.22}),
+    group([9,9],54,.39,[jellyfish(lilac),jellyfish()],{height:2.31}),
+    group([9,7],15,.37,[octopus(),octopus()],{height:.86,gap:.70}),
+    group([7,5],39,.79,[ray(),ray()],{height:1.28,gap:.85,width:.16,depth:.37}),
+    group([11,8],24,.42,[seahorse(),seahorse()],{height:1.76,gap:.40}),
+    group([3,1],33,.56,[crab(),crab(),crab()],{height:0,depth:0,bob:0,sideways:true,gap:.45}),
+    group([8,9],79,.63,[crab(),crab()],{height:0,depth:0,bob:0,sideways:true,gap:.45}),
   ]
-  return (time,player)=>moves.forEach(move=>move(time,player))
+  return (time,player)=>schools.forEach(school=>school(time,player))
 }
