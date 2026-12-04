@@ -198,7 +198,7 @@ export function createMerfolk(scene,parts) {
   function lock(name,from,to,width,shade=hairMid,parent=head) {
     return spindle(name,parent,shade,from,to,width,width*.66)
   }
-  const short=['waves','crest','cloud'].includes(parts.hair)
+  const short=['waves','crest','cloud','knots'].includes(parts.hair)
   if(parts.hair==='cloud') {
     const broad=parts.face==='moon'?1.12:.92
     for(let i=0;i<24;i++) {
@@ -211,7 +211,7 @@ export function createMerfolk(scene,parts) {
       curl.rotation.z=a*.27
     }
   } else {
-    const flip=parts.hair==='sweep'?-1:1
+    const flip=['sweep','bob'].includes(parts.hair)?-1:1
     const tall=parts.hair==='crest'?.04:0
     for(let i=0;i<5;i++) {
       const start=[flip*(-.162+i*.051),.231+Math.sin(i*.55)*.045+tall,.123-i*.015]
@@ -219,6 +219,19 @@ export function createMerfolk(scene,parts) {
       lock('swept fringe',start,end,.072-i*.007,i%3===0?hairMid:hair)
       lock('silk glint',start.map((v,j)=>j===1?v+.021:j===2?v+.025:v),
         end.map((v,j)=>j===1?v+.016:j===2?v+.020:v),.011,i%2?hairMid:sheen)
+    }
+  }
+  if(parts.hair==='knots') {
+    for(const side of [-1,1]) {
+      const x=side*.222
+      ball('coiled bun',head,hair,x,.217,-.106,.126,.122,.125,18)
+      for(let i=0;i<5;i++) {
+        const a=i*tau/5
+        const strand=ball('wrapped bun strand',head,i%2?hairMid:hair,
+          x+.067*Math.sin(a),.217+.066*Math.cos(a),-.135,.064,.067,.093,12)
+        strand.rotation.z=-a
+      }
+      ball('bun pin',head,pearl,x,.23,-.005,.033,.038,.024,12)
     }
   }
   for(const side of [-1,1]) {
@@ -229,7 +242,13 @@ export function createMerfolk(scene,parts) {
     const pivot=new TransformNode('floating lock anchor',scene)
     pivot.parent=head
     pivot.position.set(side*.196,.082,-.115)
-    if(parts.hair==='braids') {
+    if(parts.hair==='bob') {
+      for(let i=0;i<4;i++) {
+        const x=side*(.048-i*.048)
+        lock('curved bob', [x,.087,-i*.042], [x+side*.037,-.24+i*.020,-.10-i*.044],
+          .067,i%2?hairMid:hair,pivot)
+      }
+    } else if(parts.hair==='braids') {
       for(let i=0;i<8;i++) {
         const x=side*(.062+Math.sin(i*.58)*.049)
         const z=-.045-i*.022
@@ -239,10 +258,14 @@ export function createMerfolk(scene,parts) {
       ball('braid clasp',pivot,gold,side*.03,-.68,-.202,.054,.03,.047)
     } else {
       for(let i=0;i<4;i++) {
-        const length=(parts.hair==='cascade'?.77:.52)+i*.037
+        const length=(parts.hair==='cascade'?.77:parts.hair==='ribbon'?.66:.52)+i*.037
         const from=[side*(.072-i*.041),0,-i*.042]
         const middle=[side*(.096-i*.035),-length*.51,-.135-i*.039]
         const to=[side*(.15-i*.047),-length,-.204-i*.049]
+        if(parts.hair==='ribbon') {
+          middle[0]+=side*(i%2?-.042:.073)
+          to[0]+=side*(i%2?.040:-.062)
+        }
         lock('waterborne hair',from,middle,.071,i===1?hairMid:hair,pivot)
         lock('floating hair ends',middle,to,.055,i===1?hairMid:hair,pivot)
         lock('fine hair ribbon',middle.map((v,j)=>j===2?v+.047:v),to,.013,hairMid,pivot)
@@ -251,21 +274,28 @@ export function createMerfolk(scene,parts) {
     flowing.push({pivot,side})
   }
 
-  if(parts.top==='shells' || parts.top==='scallop') {
-    const lay=parts.top==='scallop'?-.06:.02
+  if(['shells','scallop','pearl-shell','kelp'].includes(parts.top)) {
+    const lay=parts.top==='scallop' ? -.06 : parts.top==='kelp' ? -.21 : .02
+    const pearlShell=parts.top==='pearl-shell'
+    const kelp=parts.top==='kelp'
+    const blade=kelp?mat('kelp embroidery',Color3.Lerp(color(parts.accent),color(parts.tail[0]),.42),.12):null
     tube('shell neckline',body,gold,[[-.24,.49,.095],[-.135,.402,.179],[0,.361,.184],
       [.135,.402,.179],[.24,.49,.095]],.012)
     for(const side of [-1,1]) {
       const cup=new TransformNode('scallop ornament',scene)
       cup.parent=body;cup.position.set(side*.124,.432,.151);cup.rotation.z=side*lay
-      ball('scallop cup',cup,fabric,0,0,0,.121,.113,.068)
+      ball('scallop cup',cup,pearlShell?pearl:fabric,0,0,0,.121,.113,.068)
+      if(kelp) spindle('overlapping kelp blade',cup,blade,[-side*.075,-.051,.056],
+        [side*.092,.078,.063],.039,.020)
       for(let i=-2;i<=2;i++) {
         const a=i*.39
-        const mesh=spindle('raised shell ribs',cup,i%2?pearl:stone,
+        const mesh=spindle('raised shell ribs',cup,pearlShell?stone:i%2?pearl:stone,
           [0,-.080,.055],[Math.sin(a)*.099,.082*Math.cos(a),.040],.019,.015)
         mesh.rotationQuaternion.normalize()
       }
       ball('shell pearl',cup,pearl,0,-.080,.072,.025,.025,.020)
+      if(pearlShell) for(const x of [-.072,0,.072])
+        ball('pearl inlay',cup,gold,x,.078,.061,.014,.016,.012,10)
     }
     gem('neckline gem',body,0,.360,.209,.035)
   } else if(parts.top==='harness') {
@@ -277,7 +307,7 @@ export function createMerfolk(scene,parts) {
     }
     gem('harness clasp',body,0,.366,.207,.054)
   }
-  if(parts.adornment!=='cuffs') {
+  if(parts.adornment==='tiara' || parts.adornment==='pearls') {
     for(const side of [-1,1]) {
       ball('earring pearl',head,pearl,side*.257,-.096,.060,.025,.030,.025)
       gem('earring drop',head,side*.267,-.139,.060,.023)
@@ -321,8 +351,15 @@ export function createMerfolk(scene,parts) {
   const ombre=ctx.createLinearGradient(0,0,0,512)
   parts.tail.forEach((hex,i)=>ombre.addColorStop(i*.5,hex))
   ctx.fillStyle=ombre;ctx.fillRect(0,0,256,512)
+  const scaleAccent=parts.finColors?.[0]??parts.accent
   for(let y=0;y<33;y++) for(let x=-1;x<=16;x++) {
     const px=x*16+y%2*8, py=y*16
+    if(((x+Math.floor(y*.43))*7+3*y)%13===0 && y>3 && y<29) {
+      ctx.fillStyle=scaleAccent+'66'
+      ctx.beginPath()
+      ctx.ellipse(px,py+6,5.3,3.4,0,0,tau)
+      ctx.fill()
+    }
     ctx.beginPath()
     ctx.moveTo(px-8,py);ctx.quadraticCurveTo(px,py+14,px+8,py)
     ctx.strokeStyle='rgba(231,255,255,.20)';ctx.lineWidth=1.2;ctx.stroke()
@@ -332,9 +369,31 @@ export function createMerfolk(scene,parts) {
   }
   texture.update()
   scales.diffuseTexture=texture
-  const finDark=mat('fin membrane',parts.tail[1],.36,.11)
-  finDark.backFaceCulling=false
-  const rib=mat('fin rays',parts.tail[2],.40,.23)
+  const [finColor,rayColor]=parts.finColors??parts.tail.slice(1)
+  const finDark=mat('fluke base',finColor,.24,.10)
+  const finSkin=mat('fluke membrane','#ffffff',.28,.055)
+  finSkin.backFaceCulling=false
+  const finTexture=new DynamicTexture(parts.id+' fluke patterns',{width:128,height:256},scene,true)
+  const finCtx=finTexture.getContext()
+  finCtx.fillStyle=finColor
+  finCtx.fillRect(0,0,128,256)
+  const finGradient=finCtx.createLinearGradient(0,0,0,256)
+  finGradient.addColorStop(0,rayColor+'75')
+  finGradient.addColorStop(.63,rayColor+'08')
+  finGradient.addColorStop(1,finColor)
+  finCtx.fillStyle=finGradient
+  finCtx.fillRect(0,0,128,256)
+  for(const v of [.16,.34,.55,.77,.94]) {
+    const x=128*v
+    finCtx.beginPath()
+    finCtx.moveTo(x,256)
+    finCtx.quadraticCurveTo(x+3,137,x+2,0)
+    finCtx.strokeStyle=rayColor+'a6'
+    finCtx.lineWidth=2.2
+    finCtx.stroke()
+  }
+  finTexture.update()
+  finSkin.diffuseTexture=finTexture
   const finJoint=new TransformNode('tail fin hinge',scene)
   finJoint.parent=body
   const finProfile=finProfiles[parts.fin]
@@ -349,14 +408,7 @@ export function createMerfolk(scene,parts) {
     hinge.parent=finJoint
     finLobes.push({hinge,side})
     const lobe=surface(scene,'flowing fin lobe',hinge,24,14,finPoint).mesh
-    lobe.material=finDark
-    for(const v of [.16,.34,.55,.77,.94]) {
-      const ray=Array.from({length:15},(_,i)=>{
-        const [x,y,z]=finPoint(i/14,v)
-        return [x,y,z+.006]
-      })
-      tube('fine fin ray',hinge,rib,ray,.0042)
-    }
+    lobe.material=finSkin
   }
   const belt=CreateTorus('hip circlet',{diameter:1,thickness:.044,tessellation:48},scene)
   belt.parent=body;belt.material=gold;belt.scaling.set(.510,.50,.338);belt.position.y=.044
@@ -368,13 +420,14 @@ export function createMerfolk(scene,parts) {
   tail.mesh.material=scales
 
   const centers=Array.from({length:36},()=>[0,0,0,0])
-  function pose(time,{stroke=1,swimming=true}={}) {
+  const tailRadii=centers.map((_,i)=>profile(tailShape,i/(centers.length-1)))
+  function pose(time,{stroke=1,swimming=true,glance=0}={}) {
     const gain=swimming?Math.min(1,Math.max(0,stroke)):.15
     const cycle=time*tau*(.80+.25*gain)
-    body.rotation.x=(swimming?1.25:0)+Math.sin(cycle)*.061*gain
+    body.rotation.x=(swimming?1.03+.22*gain:0)+Math.sin(cycle)*.061*gain
     body.rotation.z=Math.sin(cycle*.49)*.078*gain
-    head.rotation.x=(swimming?-.52:0)+Math.sin(cycle+.36)*.041*gain
-    head.rotation.y=Math.sin(time*1.21)*.105
+    head.rotation.x=(swimming?-.87+.04*gain:0)+Math.sin(cycle+.36)*.041*gain
+    head.rotation.y=Math.sin(time*1.21)*.105+glance
     root.position.y=Math.sin(cycle)*.040*gain
     const blink=1-Math.exp(-((((time+.61)%4.7-3.82)*27)**2))*.93
     for(const eye of eyeNodes) eye.scaling.y=f.eyes*f.open*blink
@@ -409,10 +462,12 @@ export function createMerfolk(scene,parts) {
       center[3]=angle
     }
     tail.update((u,v)=>{
-      const [x,y,z,angle]=centers[Math.round(u*(centers.length-1))]
-      const [rx,rz]=profile(tailShape,u), a=v*tau
-      return [x+rx*Math.sin(a),y+rz*Math.cos(a)*Math.sin(angle),
-        z+rz*Math.cos(a)*Math.cos(angle)]
+      const i=Math.round(u*(centers.length-1))
+      const ring=centers[i]
+      const [rx,rz]=tailRadii[i]
+      const a=v*tau, z=rz*Math.cos(a)
+      return [ring[0]+rx*Math.sin(a),ring[1]+z*Math.sin(ring[3]),
+        ring[2]+z*Math.cos(ring[3])]
     })
     const [endX,endY,endZ,angle]=centers.at(-1)
     finJoint.position.set(endX,endY,endZ)

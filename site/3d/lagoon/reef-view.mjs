@@ -11,6 +11,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js'
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder.js'
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder.js'
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
+import { createMerfolkSwimmers } from './merfolk/swimmers.mjs'
 import { createSeaLife } from './sea-life.mjs'
 import { createTreasureView } from './treasure-view.mjs'
 import { reef, cell, wallTop, waterline } from './swim.mjs'
@@ -146,6 +147,7 @@ export function createReef(canvas) {
   for(const group of parts) Mesh.MergeMeshes(group,true,true)
 
   const animateSeaLife = createSeaLife(scene,material)
+  const animateMerfolk = createMerfolkSwimmers(scene)
   const drawTreasure=createTreasureView(scene,material,camera)
   const bubbleMaterial=material('bubble glow','#c9fcff',.32)
   bubbleMaterial.alpha=.65
@@ -170,6 +172,7 @@ export function createReef(canvas) {
     seaLifeStart??=time
     const lure=quest?.lure && quest.time>=quest.lure.start?quest.lure:null
     animateSeaLife(time-seaLifeStart,player,lure)
+    animateMerfolk(player,quest)
     waves.uOffset=time*.021
     lightPattern.uOffset=time*.032
     lightPattern.vOffset=time*.017
@@ -187,5 +190,5 @@ export function createReef(canvas) {
     }
     scene.render()
   }
-  return {engine,draw}
+  return {engine,draw,updateMerfolk:animateMerfolk}
 }
