@@ -126,6 +126,7 @@ def main():
     shutil.copytree(source, output, dirs_exist_ok=True,
                     ignore=lambda path, names: [selection.name] if Path(path) == data_dir else [])
     book_routes = {}
+    qr_aliases = {}
     for book_catalog in sorted((output / "books").glob("*/catalog.json")):
         book = book_catalog.parent
         page_ids = build_book(book, maze_data)
@@ -138,6 +139,13 @@ def main():
             if page_id in book_routes:
                 raise ValueError(f"Maze {page_id} belongs to more than one book catalog")
             book_routes[page_id] = book.name
+        aliases = book / "qr-aliases.json"
+        if aliases.is_file():
+            for source_id, target_id in json.loads(aliases.read_text(encoding="utf-8")).items():
+                if (source_id not in maze_data or target_id not in page_ids
+                        or source_id in page_ids or source_id in qr_aliases):
+                    raise ValueError(f"Invalid printed QR alias {source_id} for {book.name}")
+                qr_aliases[source_id] = target_id
     build_3d(output, maze_data)
     (output / "maze-index.json").write_text(json.dumps(catalog, separators=(",", ":")) + "\n",
                                             encoding="utf-8")
@@ -156,6 +164,11 @@ def main():
         route = output / "maze" / record.stem
         route.mkdir(parents=True)
         page = companion_pages.get(book_routes.get(record.stem), nested)
+        if target_id := qr_aliases.get(record.stem):
+            target = f"../{target_id}/"
+            page = (f'<!doctype html><html lang="en"><meta charset="utf-8">'
+                    f'<title>Open maze</title><meta http-equiv="refresh" content="0; url={target}">'
+                    f'<a href="{target}">Open your maze</a></html>\n')
         (route / "index.html").write_text(page, encoding="utf-8")
     (output / ".nojekyll").touch()
     print(f"Built {len(records)} printed QR routes and {len(selected)} selector entries in {output}")
