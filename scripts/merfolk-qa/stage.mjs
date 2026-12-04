@@ -31,10 +31,13 @@ if(new URLSearchParams(location.search).has('remix')) {
 }
 const models=cast.map(parts=>createMerfolk(scene,parts))
 const angles={front:0,quarter:.65,side:Math.PI/2,rear:Math.PI-.47}
-window.renderMerfolk=async ({id,view='quarter',time=.21,shot='body'})=>{
+window.renderMerfolk=async ({id,view='quarter',time=.21,shot='body',gesture})=>{
   for(const [i,m] of models.entries()) m.root.setEnabled(id===i)
   const model=models[id]
-  model.pose(time,{swimming:shot==='swim'||shot==='preview'})
+  model.pose(time,{
+    swimming:shot==='swim'||shot==='preview'||!!gesture,
+    greeting:gesture,greetingAge:time,greetingWeight:gesture?1:0,speech:gesture?.length ? .4 : 0,
+  })
   const tool=model.root.getChildTransformNodes().find(node=>node.name==='trident'||node.name==='scepter')
   tool?.setEnabled(shot!=='face')
   const a=angles[view]

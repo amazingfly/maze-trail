@@ -2,6 +2,7 @@ import { phoneView } from '../phone-view.mjs'
 import { createReef } from './reef-view.mjs'
 import { spawn, swim } from './swim.mjs'
 import { LagoonTreasure } from './treasure.mjs'
+import { GreetingAudio } from './merfolk/greeting-audio.mjs'
 import { TreasureAudio } from './treasure-audio.mjs'
 
 const id = name => document.getElementById(name)
@@ -24,6 +25,8 @@ try {
 } catch {}
 capture.checked=autoCapture
 const audio=new TreasureAudio()
+const greetingAudio=new GreetingAudio(), caption=id('merfolk-caption')
+let greeting
 const trident=id('trident-fire'), tide=id('tide-time'), treasureStatus=id('treasure-status')
 let quest, message='', messageUntil=0
 let mode='menu', player, reef, previous=0, stroke, lookDrag
@@ -133,6 +136,14 @@ function treasureCue(cue) {
   if(text) {message=text;messageUntil=quest.time+3.5}
 }
 
+function onGreeting(line) {
+  if(mode!=='play') return
+  greeting=line
+  caption.textContent=line.name+' · '+line.text
+  caption.hidden=false
+  greetingAudio.play(audio.context,line.voice,()=>mode==='play' && greeting===line && quest.time<line.until-.20)
+}
+
 function clearInput() {
   keys.clear()
   stroke=lookDrag=null
@@ -143,6 +154,8 @@ function play(restart) {
   if(restart) {
     player=spawn()
     quest=new LagoonTreasure(treasureCue)
+    greeting=null
+    caption.hidden=true
     messageUntil=0
     trident.hidden=true
     tide.hidden=true
@@ -153,11 +166,14 @@ function play(restart) {
   if(panel.open) panel.close()
   setMode('play')
   audio.start()
+  greetingAudio.preload(audio.context)
   activateDisplay()
 }
 
 function pause(complete=false) {
   clearInput()
+  greetingAudio.stop()
+  caption.hidden=true
   setMode(complete?'complete':'paused')
   if(document.pointerLockElement===view) document.exitPointerLock()
   id('panel-title').textContent=complete?'Pearl gate found!':'Paused'
@@ -267,6 +283,7 @@ function frame() {
       vertical:lift+down('Space')-down('KeyC'),
     },dt,quest.water)
     if(quest.update(player,dt)) pause(true)
+    if(greeting && quest.time>=greeting.until) {greeting=null;caption.hidden=true}
     const depth=player.y>=quest.water?'At the surface':'Underwater'
     trident.hidden=!quest.trident
     const lureTime=quest.lure ? Math.ceil(quest.lure.expiry-Math.max(quest.time,quest.lure.start)) : 0
@@ -285,7 +302,7 @@ function frame() {
 }
 
 try {
-  reef=createReef(view.querySelector('canvas'))
+  reef=createReef(view.querySelector('canvas'),{onGreeting})
   new ResizeObserver(()=>reef.engine.resize()).observe(view)
   reef.engine.runRenderLoop(frame)
   id('start').disabled=false

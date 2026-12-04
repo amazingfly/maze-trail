@@ -1,4 +1,6 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
+import { visiblePath } from '../treasure.mjs'
+import { chooseGreeting, greetingBlend, speechMouth, speechStart } from './greetings.mjs'
 import { makeReefRoute, reefRoutePoint } from '../reef-roaming.mjs'
 import { merfolk } from './cast.mjs'
 import { createMerfolk } from './model.mjs'
@@ -32,27 +34,66 @@ export function merfolkRoutePose(actor,time) {
   }
 }
 
-export function createMerfolkSwimmers(scene) {
+export function createMerfolkSwimmers(scene,announce) {
   const actors=makeMerfolkRoutes().map(actor=>({
     ...actor, anchor:new TransformNode(actor.parts.id+' swimmer',scene), model:null,
-    heading:undefined, nextPose:0,
+    heading:undefined, nextPose:0, delay:0, readyAt:0, latched:false,
   }))
-  let previous, previousTime=0
+  let previous, previousTime=0, active=null, nextGreeting=1, lastGreeting
   return (player,quest)=>{
     const time=quest?.time??0
     const restart=quest!==previous
     const dt=restart?0:Math.min(.1,Math.max(0,time-previousTime))
     previous=quest
     previousTime=time
+    if(restart) {
+      active=null
+      lastGreeting=null
+      nextGreeting=time+1
+    }
+    let candidate=null, distanceToCandidate=Infinity
     for(const actor of actors) {
-      if(restart) {actor.heading=undefined;actor.nextPose=0}
-      const pose=merfolkRoutePose(actor,time)
-      const visible=!!player && Math.hypot(pose.x-player.x,pose.y-player.y,pose.z-player.z)<5.8
+      if(restart) {
+        actor.heading=undefined
+        actor.nextPose=0
+        actor.delay=0
+        actor.readyAt=0
+        actor.latched=false
+      }
+      if(active?.actor===actor && time>=active.start+active.duration) {
+        actor.delay+=active.duration
+        actor.readyAt=time+22
+        active=null
+        nextGreeting=time+3.5
+      }
+      const greeting=active?.actor===actor?active:null
+      const age=greeting?time-greeting.start:0
+      const pose=merfolkRoutePose(actor,(greeting?.start??time)-actor.delay)
+      const dx=player?player.x-pose.x:0, dz=player?player.z-pose.z:0
+      const range=player?Math.hypot(dx,player.y-pose.y,dz):Infinity
+      if(range>3.25) actor.latched=false
+      if(announce && quest && dt>0 && !active && time>=nextGreeting && !actor.latched &&
+        time>=actor.readyAt && range<Math.min(2.55,distanceToCandidate) &&
+        range>=.65 && Math.abs(player.y-pose.y)<.86) {
+        const along=-dx*Math.sin(player.yaw)-dz*Math.cos(player.yaw)
+        if(along>range*.34 && visiblePath(player,pose,true)) {
+          candidate=actor
+          distanceToCandidate=range
+        }
+      }
+      const visible=range<5.8
       actor.anchor.setEnabled(visible)
-      if(pose.heading!==undefined) {
-        actor.heading??=pose.heading
-        const turn=pose.heading-actor.heading
+      const facing=greeting && range<3.6?Math.atan2(dx,dz):pose.heading
+      if(facing!==undefined) {
+        actor.heading??=facing
+        const turn=facing-actor.heading
         actor.heading+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*4))
+      }
+      if(greeting && !greeting.spoken && age>=speechStart) {
+        greeting.spoken=true
+        if(range<4.2 && visiblePath(player,pose,true))
+          announce({name:actor.parts.name,text:greeting.text,voice:greeting.voice,
+            until:time+greeting.voice.duration+.38})
       }
       if(!visible) continue
       actor.anchor.position.set(pose.x,pose.y,pose.z)
@@ -63,15 +104,22 @@ export function createMerfolkSwimmers(scene) {
         actor.model.root.scaling.setAll(swimmerScale)
       }
       if(time<actor.nextPose) continue
-      const dx=player.x-pose.x, dz=player.z-pose.z
       const nearby=Math.hypot(dx,dz)<2.2
       const difference=Math.atan2(dx,dz)-actor.anchor.rotation.y
       const glance=nearby?Math.atan2(Math.sin(difference),Math.cos(difference)):0
       actor.model.pose(time*.79+actor.phase,{
         stroke:.38+.13*Math.sin(time*.7+actor.phase),
         glance:Math.max(-.48,Math.min(.48,glance))*.9,
+        greeting:greeting?.gesture, greetingAge:age,
+        greetingWeight:greeting?greetingBlend(age,greeting.duration):0,
+        speech:greeting?.spoken?speechMouth(greeting.voice,age-speechStart):0,
       })
       actor.nextPose=time+1/26
+    }
+    if(candidate && !active) {
+      candidate.latched=true
+      lastGreeting=chooseGreeting(candidate.parts.body,lastGreeting)
+      active={...lastGreeting,actor:candidate,start:time,spoken:false}
     }
   }
 }

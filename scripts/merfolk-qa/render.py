@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("output", type=Path)
-parser.add_argument("--shots", nargs="+", choices=["face", "body", "swim"], default=["face", "body", "swim"])
+parser.add_argument("--shots", nargs="+", choices=["face", "body", "swim", "greeting"], default=["face", "body", "swim"])
 parser.add_argument("--swim-preview", action="store_true")
 parser.add_argument("--remix", action="store_true", help="Add a mixed-parts character to the review")
 args = parser.parse_args()
@@ -24,6 +24,7 @@ args.output.mkdir(parents=True, exist_ok=True)
 poses = {
     "face": [("front", .21), ("quarter", .21), ("side", .21)],
     "body": [("front", .21), ("quarter", .21), ("rear", .21)],
+    "greeting": [("quarter", .86), ("quarter", 1.04), ("quarter", 1.10), ("quarter", 1.25)],
     "swim": [("quarter", .12), ("side", .12), ("side", .37), ("side", .61), ("rear", .61)],
 }
 
@@ -57,13 +58,17 @@ with tempfile.TemporaryDirectory() as path, sync_playwright() as playwright:
         labels=ImageDraw.Draw(sheet)
         for i, character in enumerate(cast):
             for j, (view, time) in enumerate(angles):
-                page.evaluate("pose=>renderMerfolk(pose)",{"id":i,"view":view,"time":time,"shot":shot})
-                image_path=args.output/f"{character['id']}-{shot}-{view}-{time:.2f}.png"
+                pose={"id":i,"view":view,"time":time,"shot":shot}
+                gesture=["wave","bow","hand-to-heart","flourish"][j] if shot=="greeting" else None
+                if gesture:
+                    pose["gesture"]=gesture
+                page.evaluate("pose=>renderMerfolk(pose)",pose)
+                image_path=args.output/f"{character['id']}-{shot}-{gesture or view}-{time:.2f}.png"
                 page.screenshot(path=str(image_path), animations="disabled")
                 image=Image.open(image_path).convert("RGB")
                 assert image.getextrema()[0][1]-image.getextrema()[0][0]>50, image_path
                 sheet.paste(image.resize((240,240),Image.Resampling.LANCZOS),(j*240,i*252))
-                labels.text((j*240+6,i*252+240),f"{character['name']} · {view}"+(f" · {time:.2f}s" if shot=="swim" else ""),fill="#e5f8f8")
+                labels.text((j*240+6,i*252+240),f"{character['name']} · {gesture or view}"+(f" · {time:.2f}s" if shot=="swim" else ""),fill="#e5f8f8")
         sheet.save(args.output/f"{shot}-sheet.jpg",quality=94)
         print(f"Rendered {shot} for {len(cast)} characters from {len(angles)} samples",flush=True)
     if args.swim_preview:

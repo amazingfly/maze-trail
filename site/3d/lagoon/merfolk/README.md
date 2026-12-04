@@ -42,3 +42,9 @@ python scripts/merfolk-qa/render.py /path/to/merfolk-renders
 The lagoon uses `swimmers.mjs` to place every preset on a separate slow reef route. Routes round corners, and nearby merfolk can glance toward the player. The scene builds a character mesh when that character first comes into range.
 
 Use `python scripts/merfolk-qa/reef.py /path/to/reef-renders` to check every swimmer’s animated geometry against the walls and capture it in the reef. The review shows an isolated silhouette next to the live scene with other wildlife.
+
+## Greetings
+
+Nearby swimmers with a clear view can pause their route, face the player, and pick a greeting line and gesture. Each visit plays at most one greeting at a time. The clip amplitudes in the manifest drive the mouth pose with the same clock as the subtitle. The game uses the free hand for gestures on characters carrying a trident or scepter.
+
+The original lines were synthesized with Piper. Mermaid clips use the Cori model trained on public-domain LibriVox recordings. Merman clips use speaker p226 of the VCTK model trained with the [CSTR VCTK Corpus](https://datashare.ed.ac.uk/handle/10283/3443) by Junichi Yamagishi, Christophe Veaux, and Kirsten MacDonald under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The generated clips were trimmed and encoded as MP3.

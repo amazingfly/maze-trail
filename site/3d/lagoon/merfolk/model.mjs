@@ -168,17 +168,18 @@ export function createMerfolk(scene,parts) {
   ball('nose bridge',head,skin,0,.003,.211,.031*f.nose,.053,.024)
   ball('nose tip',head,skin,0,-.037,.225,.039*f.nose,.022,.029)
   const w=.063+f.smile*.041
+  let mouthOpen=0
   function mouth(u,v,raise=0) {
     const t=u*2-1
     const x=t*w
     const edge=-.112+t*t*.023+t*f.smileBias
-    const y=edge-(1-t*t)*f.mouth*v
+    const y=edge-(1-t*t)*(f.mouth+mouthOpen*.050)*v
     return [x,y,faceDepth(x,y)+.003+raise]
   }
-  const opening=surface(scene,'curved smile',head,24,7,(u,v)=>mouth(u,v),false,true).mesh
-  opening.material=darkLip
+  const opening=surface(scene,'curved smile',head,24,7,(u,v)=>mouth(u,v),true,true)
+  opening.mesh.material=darkLip
   const lipPath=Array.from({length:13},(_,i)=>mouth((i+1)/14,1,.002))
-  tube('soft lower lip',head,lip,lipPath,.006)
+  const lowerLip=tube('soft lower lip',head,lip,lipPath,.006)
   if(f.mouth>.018) {
     const teeth=surface(scene,'small smile highlight',head,18,4,
       (u,v)=>mouth(.13+u*.74,.035+v*.34,.0015),false,true).mesh
@@ -421,21 +422,61 @@ export function createMerfolk(scene,parts) {
 
   const centers=Array.from({length:36},()=>[0,0,0,0])
   const tailRadii=centers.map((_,i)=>profile(tailShape,i/(centers.length-1)))
-  function pose(time,{stroke=1,swimming=true,glance=0}={}) {
-    const gain=swimming?Math.min(1,Math.max(0,stroke)):.15
+  function pose(time,{stroke=1,swimming=true,glance=0,greeting,greetingAge=0,
+    greetingWeight=0,speech=0}={}) {
+    const nod=Math.sin(Math.PI*Math.max(0,Math.min(1,(greetingAge-.36)/1.65)))
+    const bow=greeting==='bow'?nod*greetingWeight:0
+    const gain=swimming?Math.min(1,Math.max(0,stroke))*(1-.72*greetingWeight):.15
     const cycle=time*tau*(.80+.25*gain)
-    body.rotation.x=(swimming?1.03+.22*gain:0)+Math.sin(cycle)*.061*gain
+    body.rotation.x=(swimming?(1.03+.22*gain)*(1-.79*greetingWeight):0)+Math.sin(cycle)*.061*gain+bow*.32
     body.rotation.z=Math.sin(cycle*.49)*.078*gain
-    head.rotation.x=(swimming?-.87+.04*gain:0)+Math.sin(cycle+.36)*.041*gain
-    head.rotation.y=Math.sin(time*1.21)*.105+glance
+    head.rotation.x=(swimming?(-.87+.04*gain)*(1-.80*greetingWeight):0)+Math.sin(cycle+.36)*.041*gain+bow*.21
+    head.rotation.y=Math.sin(time*1.21)*.105+glance*(1-greetingWeight)
+    head.rotation.z=greeting==='hand-to-heart'?greetingWeight*.115:
+      greeting==='flourish'?-greetingWeight*.105*nod:0
     root.position.y=Math.sin(cycle)*.040*gain
     const blink=1-Math.exp(-((((time+.61)%4.7-3.82)*27)**2))*.93
     for(const eye of eyeNodes) eye.scaling.y=f.eyes*f.open*blink
+    if(Math.abs(speech-mouthOpen)>.035 || (!speech && mouthOpen)) {
+      mouthOpen=speech
+      opening.update((u,v)=>mouth(u,v))
+      lowerLip.setEnabled(mouthOpen<.12)
+    }
     for(const {shoulder,elbow,side} of armNodes) {
       const toolArm=side===1 && parts.tool!=='none'
       shoulder.rotation.z=side*(.25+gain*(.24+.13*Math.sin(cycle*.5+side)))
       shoulder.rotation.x=toolArm?-.44-gain*.18:(-.12+gain*(.41+.22*Math.sin(cycle*.5+side*.74)))
       elbow.rotation.x=toolArm?-.63-gain*.23:(-.25+gain*.19*Math.cos(cycle*.5+side*.74))
+      shoulder.rotation.y=0
+      elbow.rotation.z=0
+      elbow.rotation.y=0
+      if(side===-1 && greetingWeight) {
+        let raise=0, reach=0, bend=0, fold=0
+        if(greeting==='wave') {
+          raise=1.20
+          reach=-.26
+          bend=.84+.40*Math.sin(greetingAge*12)
+          fold=-.32
+        } else if(greeting==='hand-to-heart') {
+          raise=-.13
+          reach=-.74
+          bend=-1.02
+          fold=-.91
+        } else if(greeting==='flourish') {
+          raise=.65+.59*nod
+          reach=-.72+.29*nod
+          bend=.40+.31*Math.sin(greetingAge*5)
+          fold=-.37
+        } else {
+          reach=-.48*nod
+          fold=-.56*nod
+        }
+        shoulder.rotation.z-=raise*greetingWeight
+        shoulder.rotation.x+=reach*greetingWeight
+        elbow.rotation.z=-bend*greetingWeight
+        if(greeting==='wave') elbow.rotation.y=.32*Math.sin(greetingAge*12)*greetingWeight
+        elbow.rotation.x+=fold*greetingWeight
+      }
     }
     for(const {pivot,side} of flowing) {
       pivot.rotation.x=(swimming?.32:0)+Math.sin(cycle*.65+side)*gain*.15

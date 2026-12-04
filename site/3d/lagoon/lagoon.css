@@ -43,3 +43,21 @@
   color: #ffe4fe;
   touch-action: manipulation;
 }
+
+#merfolk-caption {
+  position: absolute;
+  z-index: 1;
+  bottom: max(8.7rem, calc(7.7rem + env(safe-area-inset-bottom)));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: .55rem .8rem;
+  border: 1px solid #a8cfff8c;
+  border-radius: .65rem;
+  background: #102751f2;
+  color: #f6fcff;
+  text-align: center;
+  pointer-events: none;
+}

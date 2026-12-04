@@ -16,7 +16,7 @@ import { createSeaLife } from './sea-life.mjs'
 import { createTreasureView } from './treasure-view.mjs'
 import { reef, cell, wallTop, waterline } from './swim.mjs'
 
-export function createReef(canvas) {
+export function createReef(canvas,{onGreeting}={}) {
   const engine = new Engine(canvas,true,{},true)
   engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/1.6))
   const scene = new Scene(engine)
@@ -147,7 +147,7 @@ export function createReef(canvas) {
   for(const group of parts) Mesh.MergeMeshes(group,true,true)
 
   const animateSeaLife = createSeaLife(scene,material)
-  const animateMerfolk = createMerfolkSwimmers(scene)
+  const animateMerfolk = createMerfolkSwimmers(scene,onGreeting)
   const drawTreasure=createTreasureView(scene,material,camera)
   const bubbleMaterial=material('bubble glow','#c9fcff',.32)
   bubbleMaterial.alpha=.65
