@@ -128,7 +128,13 @@ def main():
     book_routes = {}
     for book_catalog in sorted((output / "books").glob("*/catalog.json")):
         book = book_catalog.parent
-        for page_id in build_book(book, maze_data):
+        page_ids = build_book(book, maze_data)
+        previous_ids = book / "previous-page-ids.json"
+        if previous_ids.is_file():
+            page_ids.extend(json.loads(previous_ids.read_text(encoding="utf-8")))
+        for page_id in page_ids:
+            if page_id not in maze_data:
+                raise ValueError(f"Missing maze {page_id} for {book.name}")
             if page_id in book_routes:
                 raise ValueError(f"Maze {page_id} belongs to more than one book catalog")
             book_routes[page_id] = book.name
