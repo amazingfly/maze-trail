@@ -98,3 +98,10 @@
 .christmas .cover-art { box-shadow: 0 5px 0 #e6c8ab; }
 .christmas .cover-button { background: #963c39; box-shadow: 0 3px 0 #702522; }
 .christmas .book-jumps a { background: #e4efe3; }
+
+.hanukkah { background: #f0f3ff; }
+.hanukkah .cover-art { box-shadow: 0 5px 0 #c6d1f1; }
+.hanukkah .cover-button { background: #23396c; box-shadow: 0 3px 0 #16274d; }
+.hanukkah .book-jumps a { background: #e2eafc; border-color: #c3d0ed; }
+.hanukkah .maze-card { background: #fff; border-color: #c3d0ed; }
+.hanukkah :is(.maze-card, .book-jumps a):hover { background: #dde7fc; }

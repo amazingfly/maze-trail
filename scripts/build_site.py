@@ -13,7 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGE_ID = re.compile(r"mz1_[a-z2-7]{26}")
 DIFFICULTIES = {"preschool": ("First mazes", "★☆☆"), "easy": ("Easy", "★★☆"),
                 "challenge": ("Challenge", "★★★")}
-COMPANION_BOOKS = {"mermaid-lagoon": "Mermaid Lagoon", "christmas-workshop": "Christmas Workshop"}
+COMPANION_BOOKS = {
+    "mermaid-lagoon": "Mermaid Lagoon",
+    "christmas-workshop": "Christmas Workshop",
+    "hanukkah-lights": "Hanukkah Lights",
+}
 
 
 def build_book(book, records):
