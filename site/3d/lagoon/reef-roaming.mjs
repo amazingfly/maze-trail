@@ -21,6 +21,7 @@ export function makeReefRoute(start, seed, steps = 32) {
 }
 
 export function reefRoutePoint(route, distance) {
+  if(typeof route==='function') return route(distance)
   const position=(distance/cell%route.length+route.length)%route.length
   const index=Math.floor(position)
   const t=position-index

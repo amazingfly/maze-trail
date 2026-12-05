@@ -61,3 +61,22 @@
   text-align: center;
   pointer-events: none;
 }
+
+#reef-transition {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 44%;
+  transform: translate(-50%,-50%);
+  margin: 0;
+  width: min(23rem, calc(100vw - 2rem));
+  padding: 1.1rem 1.25rem;
+  border: 1px solid #b6eeff;
+  border-radius: .9rem;
+  background: #102751f2;
+  color: #f6fcff;
+  text-align: center;
+  font-size: 1.15rem;
+}
+[data-mode="transition"] { height: 100dvh; }
+[data-mode="transition"] #dinosaur { display: none; }

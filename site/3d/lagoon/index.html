@@ -9,7 +9,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="../game.css?v=20">
-  <link rel="stylesheet" href="./lagoon.css?v=5">
+  <link rel="stylesheet" href="./lagoon.css?v=6">
 </head>
 <body>
   <main id="game" data-mode="menu">
@@ -29,6 +29,8 @@
       <h1>MERMAID<br><em>LAGOON</em></h1>
       <p>Follow a dolphin through the coral reef, find the treasure, and open the pearl gate.</p>
       <div class="expedition">
+        <label for="lagoon-level">Choose your maze</label>
+        <select id="lagoon-level" disabled><option>Loading mazes…</option></select>
         <label for="launch-display">Display mode</label>
         <select id="launch-display">
           <option value="motion">Motion view (phone tilt)</option>
@@ -44,11 +46,12 @@
     </section>
     <section class="hud" id="hud" hidden>
       <div class="location">
-        <strong>Coral Reef</strong><span id="depth">Underwater</span>
+        <span id="lagoon-page"></span><strong id="lagoon-title">Coral Reef</strong><span id="depth">Underwater</span>
         <span id="treasure-status" role="status"></span>
         <span id="tide-time" hidden></span>
       </div>
     </section>
+    <p id="reef-transition" role="status" hidden></p>
     <p id="merfolk-caption" role="status" hidden></p>
     <div class="controls" id="controls" hidden>
       <button id="trident-fire" type="button" title="Fire a rainbow lure (F)" hidden>✦ Prism trident</button>
@@ -67,6 +70,8 @@
       <h2 id="panel-title"></h2>
       <fieldset class="pause-settings" id="display-settings">
         <legend>Settings</legend>
+        <label for="lagoon-music">Music volume</label>
+        <input id="lagoon-music" type="range" min="0" max="100" value="28">
         <label for="pause-display">Display mode</label>
         <select id="pause-display">
           <option value="motion">Motion view (phone tilt)</option>
@@ -82,6 +87,10 @@
       </div>
     </dialog>
   </main>
-  <script type="module" src="./lagoon.mjs?v=10"></script>
+  <audio id="lagoon-track" loop preload="none">
+    <source src="./audio/aquaria.ogg" type="audio/ogg">
+    <source src="./audio/aquaria.mp3" type="audio/mpeg">
+  </audio>
+  <script type="module" src="./lagoon.mjs?v=11"></script>
 </body>
 </html>

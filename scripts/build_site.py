@@ -71,18 +71,19 @@ def build_book(book, records):
 
 
 def build_3d(output, records):
-    catalog = output / "books" / "dinosaur-adventures" / "catalog.json"
-    levels = []
-    for entry in json.loads(catalog.read_text(encoding="utf-8")):
-        data = records[entry["id"]]
-        levels.append({
-            **entry,
-            "title": data["title"].split(" · ")[0],
-            "difficulty": data["difficulty"],
-        })
     game = output / "3d"
-    (game / "levels.json").write_text(
-        json.dumps(levels, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    for slug, target in (("dinosaur-adventures", game), ("mermaid-lagoon", game / "lagoon")):
+        catalog = output / "books" / slug / "catalog.json"
+        levels = []
+        for entry in json.loads(catalog.read_text(encoding="utf-8")):
+            data = records[entry["id"]]
+            levels.append({
+                **entry,
+                "title": data["title"].split(" · ")[0],
+                "difficulty": data["difficulty"],
+            })
+        (target / "levels.json").write_text(
+            json.dumps(levels, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     subprocess.run(["npm", "run", "build:3d", "--", f"--outdir={game}"],
                    cwd=ROOT, check=True)
     for dependency, filename, destination in (

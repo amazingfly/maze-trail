@@ -1,4 +1,5 @@
 import { phoneView } from '../phone-view.mjs'
+import { BookReef } from './book-reef.mjs'
 import { createReef } from './reef-view.mjs'
 import { spawn, swim } from './swim.mjs'
 import { LagoonTreasure } from './treasure.mjs'
@@ -16,14 +17,22 @@ game.dataset.touch = String(touch)
 const displaySettings = [id('launch-display'),id('pause-display')]
 const center = id('motion-center'), capture = id('capture-mouse')
 const settingsKey = 'maze-trail:mermaid-lagoon:display'
+const progressKey='maze-trail:mermaid-lagoon:page'
+const choice=id('lagoon-level'), track=id('lagoon-track'), music=id('lagoon-music')
+const transition=id('reef-transition')
+const records=new Map()
+let book, levels=[], selected=0, loadNumber=0, musicGain
+let musicLevel=.28
 let display=phone?'motion':'fullscreen', autoCapture=true
 let heading, headingOffset, permissionRequested=false, wasFullscreen=false, hadLock=false
 try {
   const saved=JSON.parse(localStorage.getItem(settingsKey))
   if(['motion','fullscreen','browser'].includes(saved?.display)) display=saved.display
   autoCapture=saved?.autoCapture!==false
+  if(typeof saved?.music==='number') musicLevel=Math.max(0,Math.min(1,saved.music))
 } catch {}
 capture.checked=autoCapture
+music.value=musicLevel*100
 const audio=new TreasureAudio()
 const greetingAudio=new GreetingAudio(), caption=id('merfolk-caption')
 let greeting
@@ -48,7 +57,7 @@ function updateDisplay() {
 }
 
 function saveDisplay() {
-  try {localStorage.setItem(settingsKey,JSON.stringify({display,autoCapture}))} catch {}
+  try {localStorage.setItem(settingsKey,JSON.stringify({display,autoCapture,music:musicLevel}))} catch {}
 }
 
 async function requestMotion(retry=false) {
@@ -62,6 +71,27 @@ function lockPointer() {
   if(touch || display==='motion' || document.pointerLockElement===view) return
   try {view.requestPointerLock?.()?.catch(()=>{})} catch {}
 }
+
+function startMusic() {
+  if(audio.context && !musicGain) {
+    const source=audio.context.createMediaElementSource(track)
+    musicGain=audio.context.createGain()
+    source.connect(musicGain).connect(audio.context.destination)
+  }
+  setMusicVolume()
+  if(musicLevel>0 && track.paused) track.play().catch(()=>{})
+}
+
+function setMusicVolume() {
+  if(musicGain) musicGain.gain.value=musicLevel*.54
+  else track.volume=musicLevel*.54
+}
+
+music.addEventListener('input',()=>{
+  musicLevel=Number(music.value)/100
+  setMusicVolume()
+  saveDisplay()
+})
 
 function activateDisplay() {
   if(display==='motion') requestMotion()
@@ -85,7 +115,7 @@ capture.addEventListener('change',()=>{
 center.addEventListener('click',()=>{
   if(heading===undefined) requestMotion(true)
   else {
-    headingOffset=spawn().yaw+heading
+    headingOffset=spawn(book).yaw+heading
     player.yaw=headingOffset-heading
   }
 })
@@ -125,6 +155,7 @@ function setMode(next) {
   mode=next
   game.dataset.mode=next
   id('home').hidden=next!=='menu'
+  transition.hidden=next!=='transition'
   for(const name of ['controls','hud','pause']) id(name).hidden=next!=='play'
   updateDisplay()
 }
@@ -150,10 +181,11 @@ function clearInput() {
   lift=side=forward=0
 }
 
-function play(restart) {
+function play(restart, activate=true) {
+  if(!book) return
   if(restart) {
-    player=spawn()
-    quest=new LagoonTreasure(treasureCue)
+    player=spawn(book)
+    quest=new LagoonTreasure(treasureCue,book)
     greeting=null
     caption.hidden=true
     messageUntil=0
@@ -167,21 +199,85 @@ function play(restart) {
   setMode('play')
   audio.start()
   greetingAudio.preload(audio.context)
-  activateDisplay()
+  startMusic()
+  if(activate) activateDisplay()
 }
 
 function pause(complete=false) {
   clearInput()
   greetingAudio.stop()
+  track.pause()
   caption.hidden=true
   setMode(complete?'complete':'paused')
   if(document.pointerLockElement===view) document.exitPointerLock()
-  id('panel-title').textContent=complete?'Pearl gate found!':'Paused'
+  id('panel-title').textContent=complete?'Book complete!':'Paused'
   id('resume').hidden=complete
   panel.showModal()
 }
 
 id('start').addEventListener('click',()=>play(true))
+choice.addEventListener('change',()=>selectLevel(Number(choice.value)))
+async function json(url) {
+  const response=await fetch(url)
+  if(!response.ok) throw new Error('Could not load '+url)
+  return response.json()
+}
+
+async function selectLevel(index) {
+  const load=++loadNumber, entry=levels[index]
+  id('start').disabled=true
+  try {
+    const record=records.get(entry.id)??await json('../../data/'+entry.id+'.json')
+    records.set(entry.id,record)
+    if(load!==loadNumber) return false
+    const next=new BookReef(record)
+    const previousReef=reef
+    reef=createReef(view.querySelector('canvas'),{onGreeting,book:next,engine:previousReef?.engine})
+    previousReef?.dispose()
+    book=next
+    player=null
+    quest=null
+    selected=index
+    choice.value=String(index)
+    id('lagoon-page').textContent='Page '+entry.page+' · '+(index+1)+' of '+levels.length
+    id('lagoon-title').textContent=entry.title
+    const address=new URL(location.href)
+    address.searchParams.set('page',entry.page)
+    history.replaceState(null,'',address)
+    try {localStorage.setItem(progressKey,String(entry.page))} catch {}
+    id('notice').textContent=''
+    id('start').disabled=false
+    if(!previousReef) {
+      new ResizeObserver(()=>reef.engine.resize()).observe(view)
+      reef.engine.runRenderLoop(frame)
+    }
+    return true
+  } catch(error) {
+    if(load!==loadNumber) return false
+    console.error(error)
+    id('notice').textContent='This maze could not load. Choose a page to try again.'
+    return false
+  }
+}
+
+async function finishMaze() {
+  const next=selected+1
+  if(next>=levels.length) {pause(true);return}
+  clearInput()
+  greetingAudio.stop()
+  greeting=null
+  caption.hidden=true
+  transition.textContent='Pearl gate found! Next maze · '+levels[next].title
+  setMode('transition')
+  await new Promise(resolve=>setTimeout(resolve,1550))
+  if(await selectLevel(next)) play(true,false)
+  else {
+    if(document.pointerLockElement===view) document.exitPointerLock()
+    if(document.fullscreenElement===game) document.exitFullscreen().catch(()=>{})
+    track.pause()
+    setMode('menu')
+  }
+}
 id('pause').addEventListener('click',()=>pause())
 id('resume').addEventListener('click',()=>play(false))
 id('restart').addEventListener('click',()=>play(true))
@@ -281,8 +377,8 @@ function frame() {
       forward:forward+down('KeyW','ArrowUp')-down('KeyS','ArrowDown'),
       side:side+down('KeyD','ArrowRight')-down('KeyA','ArrowLeft'),
       vertical:lift+down('Space')-down('KeyC'),
-    },dt,quest.water)
-    if(quest.update(player,dt)) pause(true)
+    },dt,quest.water,book)
+    if(quest.update(player,dt)) finishMaze()
     if(greeting && quest.time>=greeting.until) {greeting=null;caption.hidden=true}
     const depth=player.y>=quest.water?'At the surface':'Underwater'
     trident.hidden=!quest.trident
@@ -302,10 +398,13 @@ function frame() {
 }
 
 try {
-  reef=createReef(view.querySelector('canvas'),{onGreeting})
-  new ResizeObserver(()=>reef.engine.resize()).observe(view)
-  reef.engine.runRenderLoop(frame)
-  id('start').disabled=false
+  levels=await json('./levels.json?v=1')
+  choice.replaceChildren(...levels.map((entry,i)=>new Option('Page '+entry.page+' · '+entry.title,String(i))))
+  choice.disabled=false
+  let saved
+  try {saved=localStorage.getItem(progressKey)} catch {}
+  const page=new URLSearchParams(location.search).get('page')??saved
+  await selectLevel(Math.max(0,levels.findIndex(entry=>String(entry.page)===page)))
 } catch(error) {
   console.error(error)
   id('notice').textContent='The 3D reef could not start. Try reloading or opening the book mazes.'

@@ -5,9 +5,10 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder.
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js'
 import { CreateIcoSphere } from '@babylonjs/core/Meshes/Builders/icoSphereBuilder.js'
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder.js'
-import { chests, gems, portal } from './treasure.mjs'
+import { chests as demoChests, gems as demoGems, portal as demoPortal } from './treasure.mjs'
 
-export function createTreasureView(scene,material,camera) {
+export function createTreasureView(scene,material,camera,book) {
+  const {chests,gems,portal}=book??{chests:demoChests,gems:demoGems,portal:demoPortal}
   const gold=material('treasure gold','#f8c679',.29)
   const wood=material('lacquered chest','#6b4579',.14)
   const aqua=material('tide sapphire','#45eaff',.55)
@@ -78,9 +79,10 @@ export function createTreasureView(scene,material,camera) {
 
   const gate=add(CreateTorus('pearl gate',{diameter:1.35,thickness:.12,tessellation:36},scene),
     null,locked,portal.x,portal.y,portal.z)
-  gate.rotation.x=Math.PI/2
+  gate.rotation.set(Math.PI/2,book?.portalYaw??0,0)
   const key=crystal('pearl gate light',null,active,portal.x,portal.y,portal.z,.22)
   const portalGlow=oval('portal inside',null,light,portal.x,portal.y,portal.z,.55,.55,.055)
+  portalGlow.rotation.y=book?.portalYaw??0
   const held=trident(camera,.52)
   held.position.set(.37,-.30,.73)
   held.rotation.set(.38,0,-.25)

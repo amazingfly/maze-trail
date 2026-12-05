@@ -1,6 +1,6 @@
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
 import { visiblePath } from '../treasure.mjs'
-import { chooseGreeting, greetingBlend, speechMouth, speechStart } from './greetings.mjs'
+import { approachTime, returnTime, chooseGreeting, greetingApproach, greetingBlend, greetingPosition, speechMouth, speechStart } from './greetings.mjs'
 import { makeReefRoute, reefRoutePoint } from '../reef-roaming.mjs'
 import { merfolk } from './cast.mjs'
 import { createMerfolk } from './model.mjs'
@@ -10,19 +10,20 @@ const seeds=[47,3,63,79,21,103,88,114,55,201]
 
 export const swimmerScale=.48
 
-export function makeMerfolkRoutes() {
+export function makeMerfolkRoutes(book) {
   return merfolk.map((parts,i)=>({
     parts,
-    route:makeReefRoute(starts[i],seeds[i],38+i%4*3),
+    route:book?.patrol(seeds[i],38+i%4*3,i===0)??makeReefRoute(starts[i],seeds[i],38+i%4*3),
     speed:.29+i%4*.045,
+    lead:book && i===0?1.48:.58,
     height:1.39+i%4*.22,
     phase:i*2.37,
   }))
 }
 
 export function merfolkRoutePose(actor,time) {
-  const {route,speed,height,phase}=actor
-  const distance=.58+time*speed+.21*Math.sin(time*.43+phase)
+  const {route,speed,height,phase,lead}=actor
+  const distance=lead+time*speed+.21*Math.sin(time*.43+phase)
   const point=reefRoutePoint(route,distance)
   const ahead=reefRoutePoint(route,distance+.29)
   const behind=reefRoutePoint(route,distance-.22)
@@ -34,8 +35,9 @@ export function merfolkRoutePose(actor,time) {
   }
 }
 
-export function createMerfolkSwimmers(scene,announce) {
-  const actors=makeMerfolkRoutes().map(actor=>({
+export function createMerfolkSwimmers(scene,announce,book) {
+  const clear=(a,b,high=false)=>book?.visible(a,b,high)??visiblePath(a,b,high)
+  const actors=makeMerfolkRoutes(book).map(actor=>({
     ...actor, anchor:new TransformNode(actor.parts.id+' swimmer',scene), model:null,
     heading:undefined, nextPose:0, delay:0, readyAt:0, latched:false,
   }))
@@ -67,8 +69,10 @@ export function createMerfolkSwimmers(scene,announce) {
         nextGreeting=time+3.5
       }
       const greeting=active?.actor===actor?active:null
-      const age=greeting?time-greeting.start:0
-      const pose=merfolkRoutePose(actor,(greeting?.start??time)-actor.delay)
+      const totalAge=greeting?time-greeting.start:0
+      const age=totalAge-approachTime
+      const patrol=merfolkRoutePose(actor,(greeting?.start??time)-actor.delay)
+      const pose=greeting?greetingPosition(patrol,greeting.target,totalAge,greeting.duration):patrol
       const dx=player?player.x-pose.x:0, dz=player?player.z-pose.z:0
       const range=player?Math.hypot(dx,player.y-pose.y,dz):Infinity
       if(range>3.25) actor.latched=false
@@ -76,12 +80,12 @@ export function createMerfolkSwimmers(scene,announce) {
         time>=actor.readyAt && range<Math.min(2.55,distanceToCandidate) &&
         range>=.65 && Math.abs(player.y-pose.y)<.86) {
         const along=-dx*Math.sin(player.yaw)-dz*Math.cos(player.yaw)
-        if(along>range*.34 && visiblePath(player,pose,true)) {
+        if(along>range*.34 && clear(player,pose,true)) {
           candidate=actor
           distanceToCandidate=range
         }
       }
-      const visible=range<5.8
+      const visible=range<5.8 && (!book || range>.65)
       actor.anchor.setEnabled(visible)
       const facing=greeting && range<3.6?Math.atan2(dx,dz):pose.heading
       if(facing!==undefined) {
@@ -91,7 +95,7 @@ export function createMerfolkSwimmers(scene,announce) {
       }
       if(greeting && !greeting.spoken && age>=speechStart) {
         greeting.spoken=true
-        if(range<4.2 && visiblePath(player,pose,true))
+        if(range<4.2 && clear(player,pose,true))
           announce({name:actor.parts.name,text:greeting.text,voice:greeting.voice,
             until:time+greeting.voice.duration+.38})
       }
@@ -111,7 +115,7 @@ export function createMerfolkSwimmers(scene,announce) {
         stroke:.38+.13*Math.sin(time*.7+actor.phase),
         glance:Math.max(-.48,Math.min(.48,glance))*.9,
         greeting:greeting?.gesture, greetingAge:age,
-        greetingWeight:greeting?greetingBlend(age,greeting.duration):0,
+        greetingWeight:greeting?greetingBlend(age,greeting.lineDuration):0,
         speech:greeting?.spoken?speechMouth(greeting.voice,age-speechStart):0,
       })
       actor.nextPose=time+1/26
@@ -119,7 +123,10 @@ export function createMerfolkSwimmers(scene,announce) {
     if(candidate && !active) {
       candidate.latched=true
       lastGreeting=chooseGreeting(candidate.parts.body,lastGreeting)
-      active={...lastGreeting,actor:candidate,start:time,spoken:false}
+      const origin=merfolkRoutePose(candidate,time-candidate.delay)
+      const target=greetingApproach(origin,player,clear)
+      active={...lastGreeting,actor:candidate,start:time,spoken:false,target,
+        lineDuration:lastGreeting.duration,duration:lastGreeting.duration+approachTime+returnTime}
     }
   }
 }

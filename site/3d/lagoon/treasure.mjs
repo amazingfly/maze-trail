@@ -57,18 +57,23 @@ function routeLength(from,route) {
   return route.reduce((total,point,i)=>total+distance(i?route[i-1]:from,point),0)
 }
 
-function guideTarget(from,opened) {
-  let best=portal, shortest=Infinity
-  chests.forEach((chest,index)=>{
+function guideTarget(from,opened,book) {
+  let best=book?.portal??portal, shortest=Infinity
+  const targets=book?.chests??chests
+  targets.forEach((chest,index)=>{
     if(opened.has(index)) return
-    const route=reefPath(from,chest), length=routeLength(from,route)
+    const route=book?.path(from,chest)??reefPath(from,chest), length=routeLength(from,route)
     if(length<shortest) {best=chest;shortest=length}
   })
   return best
 }
 
 export class LagoonTreasure {
-  constructor(emit=()=>{}) {
+  constructor(emit=()=>{},book) {
+    this.book=book
+    this.gems=book?.gems??gems
+    this.chests=book?.chests??chests
+    this.portal=book?.portal??portal
     this.emit=emit
     this.opened=new Set()
     this.collected=new Set()
@@ -77,8 +82,13 @@ export class LagoonTreasure {
     this.time=0
     this.pulse=null
     this.lure=null
-    this.dolphin={...spot(2,1,1.24),yaw:Math.PI/2,state:'return',wait:0,route:[],nextPlan:0}
+    this.dolphin={...(book?.dolphin??spot(2,1,1.24)),yaw:book?.entry.yaw??Math.PI/2,state:'return',wait:0,route:[],nextPlan:0}
   }
+
+  contact(x,z,high) {return this.book ? this.book.contact(x,z,high) : reefContact(x,z,high)}
+  nearest(position) {return this.book?.nearestWater(position)??nearestWater(position)}
+  visible(a,b) {return this.book?.visible(a,b)??visiblePath(a,b)}
+  path(a,b) {return this.book?.path(a,b)??reefPath(a,b)}
 
   get water() {return tideLevel(this.tide,this.tideStart)}
   get portalOpen() {return this.opened.has(1)}
@@ -92,11 +102,11 @@ export class LagoonTreasure {
     for(let d=.045;d<=7;d+=.045) {
       const height=y+p.dy*d
       if(height<.12 || height>Math.max(y,this.water) ||
-        reefContact(x+p.dx*d,z+p.dz*d,height>wallTop+.08)) break
+        this.contact(x+p.dx*d,z+p.dz*d,height>wallTop+.08)) break
       p.length=d
     }
     const impact={x:x+p.dx*p.length,y:y+p.dy*p.length,z:z+p.dz*p.length}
-    const safe=nearestWater(impact)
+    const safe=this.nearest(impact)
     this.lure={...safe,y:Math.max(.42,Math.min(this.water-.2,impact.y)),
       start:this.time+Math.min(.2,p.length/35), expiry:this.time+20+Math.min(.2,p.length/35)}
     this.emit('pulse')
@@ -110,14 +120,14 @@ export class LagoonTreasure {
       this.pulse.age+=dt
       if(this.pulse.age>=.65) this.pulse=null
     }
-    gems.forEach((gem,i)=>{
+    this.gems.forEach((gem,i)=>{
       if(this.collected.has(i) || range(gem,player)>.55) return
       this.collected.add(i)
       this.tideStart=this.water
       this.tide=tideDuration
       this.emit('gem')
     })
-    chests.forEach((chest,i)=>{
+    this.chests.forEach((chest,i)=>{
       if(this.opened.has(i) || distance(chest,player)>.68 || Math.abs(player.y-chest.y)>1.1) return
       this.opened.add(i)
       this.dolphin.state='return'
@@ -125,15 +135,15 @@ export class LagoonTreasure {
       this.emit(chest.kind)
     })
     this.updateDolphin(player,dt)
-    return range(player,portal)<.65 && this.portalOpen
+    return range(player,this.portal)<.65 && this.portalOpen
   }
 
   updateDolphin(player,dt) {
     const dolphin=this.dolphin
-    const targetHeight=Math.max(.8,Math.min(2.30,player.y-.12))
+    const targetHeight=Math.max(.8,Math.min(2.30,player.y-(this.book ? .38 : .12)))
     dolphin.y+=(targetHeight-dolphin.y)*Math.min(1,dt*2)
-    const swimmer=nearestWater(player)
-    const canSee=visiblePath(dolphin,swimmer)
+    const swimmer=this.nearest(player)
+    const canSee=this.visible(dolphin,swimmer)
     const close=distance(dolphin,swimmer)<1.72
     if(dolphin.state==='wait') {
       dolphin.wait-=dt
@@ -141,9 +151,9 @@ export class LagoonTreasure {
       this.turn(facing,dt)
       if(dolphin.wait>0) return
       this.emit('dolphin')
-      const target=guideTarget(swimmer,this.opened)
+      const target=guideTarget(swimmer,this.opened,this.book)
       dolphin.state='lead'
-      dolphin.route=reefPath(dolphin,target)
+      dolphin.route=this.path(dolphin,target)
       dolphin.goal=target
     }
     if(dolphin.state==='turn') {
@@ -160,7 +170,7 @@ export class LagoonTreasure {
         return
       }
       if(this.time>=dolphin.nextPlan || !dolphin.route.length) {
-        dolphin.route=reefPath(dolphin,swimmer)
+        dolphin.route=this.path(dolphin,swimmer)
         dolphin.nextPlan=this.time+.27
       }
       this.moveDolphin(dt,1.55)
@@ -169,7 +179,7 @@ export class LagoonTreasure {
     if(!canSee || distance(dolphin,dolphin.goal)<.68) {
       dolphin.state='turn'
       dolphin.wait=1
-      const next=reefPath(dolphin,swimmer).find(p=>distance(dolphin,p)>.11)??swimmer
+      const next=this.path(dolphin,swimmer).find(p=>distance(dolphin,p)>.11)??swimmer
       dolphin.turn=Math.atan2(next.x-dolphin.x,next.z-dolphin.z)
       return
     }

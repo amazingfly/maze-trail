@@ -3,7 +3,9 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js'
 import { reefPath, visiblePath } from './treasure.mjs'
 import { makeReefRoute, reefRoutePoint } from './reef-roaming.mjs'
 
-export function createSeaLife(scene, material) {
+export function createSeaLife(scene, material, book) {
+  const visible=(a,b)=>book?.visible(a,b)??visiblePath(a,b)
+  const path=(a,b)=>book?.path(a,b)??reefPath(a,b)
   const orange = material('tangerine scales','#ff9940',.18)
   const yellow = material('lemon scales','#fddd50',.16)
   const blue = material('blue scales','#2aaec4',.15)
@@ -198,7 +200,7 @@ export function createSeaLife(scene, material) {
     const angle=member.phase*12.819
     for(const radius of [.86+(member.phase%1)*.64,.64,.34]) {
       const target={x:lure.x+Math.cos(angle)*radius,z:lure.z+Math.sin(angle)*radius}
-      if(visiblePath(lure,target)) return target
+      if(visible(lure,target)) return target
     }
     return {x:lure.x,z:lure.z}
   }
@@ -211,7 +213,7 @@ export function createSeaLife(scene, material) {
       member.checked=lure
       member.nextCheck=time+1.2
       const target=lureDestination(lure,member)
-      const route=reefPath(position,target)
+      const route=path(position,target)
       let distance=0, last=position
       for(const point of route) {
         distance+=Math.hypot(point.x-last.x,point.z-last.z)
@@ -226,7 +228,7 @@ export function createSeaLife(scene, material) {
     if(!member.home) return false
     if(member.lure && member.lure!==lure) {
       member.lure=null
-      member.route=reefPath(position,member.home)
+      member.route=path(position,member.home)
       setPrism(member,null)
     }
     const point=member.route[0]
@@ -257,11 +259,11 @@ export function createSeaLife(scene, material) {
 
   function group(start,seed,speed,models,{height=1.42,gap=.47,width=.27,
     depth=.19,bob=.11,sideways=false}={}) {
-    const route=makeReefRoute(start,seed)
+    const route=book?.patrol(seed,32)??makeReefRoute(start,seed)
     const members=models.map((model,index)=>{
       const side=index%2?1:-1
       const paired=models.length===2
-      model.root.scaling.setAll(index===0?1:.88+.035*(index%3))
+      model.root.scaling.setAll((index===0?1:.88+.035*(index%3))*(book ? .84 : 1))
       return {
         model,
         phase:seed*.31+index*1.74,
@@ -299,8 +301,9 @@ export function createSeaLife(scene, material) {
             member.level+Math.sin(patrolTime*1.8+phase)*bob,point.z-lane*Math.sin(member.heading))
           member.started=true
         }
-        const {x,z}=model.root.position
-        const nearby=!player || Math.hypot(x-player.x,z-player.z)<8.5
+        const {x,y,z}=model.root.position
+        const nearby=!player || (Math.hypot(x-player.x,z-player.z)<8.5 &&
+          (!book || Math.hypot(x-player.x,y-player.y,z-player.z)>.84))
         model.root.setEnabled(nearby)
         if(!nearby) continue
         model.root.rotation.y=member.heading+sidewaysTurn

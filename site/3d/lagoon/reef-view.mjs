@@ -14,10 +14,10 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 import { createMerfolkSwimmers } from './merfolk/swimmers.mjs'
 import { createSeaLife } from './sea-life.mjs'
 import { createTreasureView } from './treasure-view.mjs'
+import { buildBookWalls } from './book-walls.mjs'
 import { reef, cell, wallTop, waterline } from './swim.mjs'
 
-export function createReef(canvas,{onGreeting}={}) {
-  const engine = new Engine(canvas,true,{},true)
+export function createReef(canvas,{onGreeting,book,engine=new Engine(canvas,true,{},true)}={}) {
   engine.setHardwareScalingLevel(Math.max(1,devicePixelRatio/1.6))
   const scene = new Scene(engine)
   const camera = new FreeCamera('swimmer',Vector3.Zero(),scene)
@@ -37,10 +37,12 @@ export function createReef(canvas,{onGreeting}={}) {
     mat.specularColor = Color3.White().scale(.12)
     return mat
   }
-  const w = reef[0].length*cell, d = reef.length*cell
+  const [left,top,right,bottom]=book?.bounds??[0,0,reef[0].length*cell,reef.length*cell]
+  const w=right-left,d=bottom-top
+  const centerX=left+w/2, centerZ=top+d/2
   function ground(name,y,mat) {
     const mesh = CreateGround(name,{width:w, height:d},scene)
-    mesh.position.set(w/2,y,d/2)
+    mesh.position.set(centerX,y,centerZ)
     mesh.material = mat
     return mesh
   }
@@ -118,7 +120,7 @@ export function createReef(canvas,{onGreeting}={}) {
     mesh.position.set(x,y,z)
     parts[index].push(mesh)
   }
-  for(const [z,row] of reef.entries()) for(let x=0;x<row.length;x++) {
+  if(!book) for(const [z,row] of reef.entries()) for(let x=0;x<row.length;x++) {
     if(row[x]!=='#') continue
     const cx=(x+.5)*cell, cz=(z+.5)*cell
     const base = (x*13+z*7)%colors.length
@@ -144,11 +146,25 @@ export function createReef(canvas,{onGreeting}={}) {
       piece(tip,(base+n+2)%colors.length,cx+(n-1)*.43,wallTop+h*.25,cz+Math.sin(x+z+n)*.34)
     }
   }
-  for(const group of parts) Mesh.MergeMeshes(group,true,true)
+  if(book) {
+    buildBookWalls(scene,book,coral)
+    const stride=Math.max(13,Math.floor(book.segments.length/105))
+    for(let i=4;i<book.segments.length;i+=stride) {
+      const [[x,z],[tx,tz]]=book.segments[i]
+      for(let n=0;n<3;n++) {
+        const tip=CreateIcoSphere('coral tips',{radius:1,subdivisions:1,flat:true},scene)
+        tip.scaling.set(.097+n*.018,.16+n*.12,.10)
+        tip.rotation.z=(n-1)*.31
+        piece(tip,(i+n)%coral.length,(x+tx)/2+Math.sin(i+n)*.09,
+          wallTop+.03, (z+tz)/2+Math.cos(i+n)*.08)
+      }
+    }
+  }
+  for(const group of parts) if(group.length) Mesh.MergeMeshes(group,true,true)
 
-  const animateSeaLife = createSeaLife(scene,material)
-  const animateMerfolk = createMerfolkSwimmers(scene,onGreeting)
-  const drawTreasure=createTreasureView(scene,material,camera)
+  const animateSeaLife = createSeaLife(scene,material,book)
+  const animateMerfolk = createMerfolkSwimmers(scene,onGreeting,book)
+  const drawTreasure=createTreasureView(scene,material,camera,book)
   const bubbleMaterial=material('bubble glow','#c9fcff',.32)
   bubbleMaterial.alpha=.65
   const open=reef.flatMap((row,z)=>Array.from(row,(ch,x)=>ch==='#'?null:[x,z]).filter(Boolean))
@@ -156,6 +172,7 @@ export function createReef(canvas,{onGreeting}={}) {
     const mesh = CreateIcoSphere('bubble',{radius:.038+(i%4)*.012,subdivisions:1},scene)
     mesh.material = bubbleMaterial
     mesh.alphaIndex=2
+    if(book) return {mesh,...book.centers[i*17%book.centers.length]}
     const [x,z]=i<4?[i+2,1]:open[i*13%open.length]
     return {mesh,x:(x+.5)*cell,z:(z+.5)*cell}
   })
@@ -185,10 +202,10 @@ export function createReef(canvas,{onGreeting}={}) {
       camera.position.set(x,y,z)
       camera.setTarget(look.set(x+Math.sin(yaw)*Math.cos(pitch),y+Math.sin(pitch),z+Math.cos(yaw)*Math.cos(pitch)))
     } else {
-      camera.position.set(w*.81,20,-6)
-      camera.setTarget(look.set(w*.53,0,d*.6))
+      camera.position.set(left+w*.81,Math.max(13,Math.max(w,d)*.84),top-d*.25)
+      camera.setTarget(look.set(centerX,0,centerZ))
     }
     scene.render()
   }
-  return {engine,draw,updateMerfolk:animateMerfolk}
+  return {engine,draw,dispose:()=>scene.dispose(),updateMerfolk:animateMerfolk}
 }
