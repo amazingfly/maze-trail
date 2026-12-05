@@ -277,7 +277,7 @@ export function createSeaLife(scene, material, book) {
     })
     let previousTime
     const sidewaysTurn=sideways?Math.PI/2:0
-    return (time,player,lure)=>{
+    return (time,player,lure,performanceSpot)=>{
       const dt=previousTime===undefined?0:Math.min(.08,Math.max(0,time-previousTime))
       previousTime=time
       for(const member of members) {
@@ -302,8 +302,9 @@ export function createSeaLife(scene, material, book) {
           member.started=true
         }
         const {x,y,z}=model.root.position
-        const nearby=!player || (Math.hypot(x-player.x,z-player.z)<8.5 &&
-          (!book || Math.hypot(x-player.x,y-player.y,z-player.z)>.84))
+        const inPerformance=performanceSpot && Math.hypot(x-performanceSpot.x,z-performanceSpot.z)<1.3 && y<1.95
+        const nearby=!inPerformance && (!player || (Math.hypot(x-player.x,z-player.z)<8.5 &&
+          (!book || Math.hypot(x-player.x,y-player.y,z-player.z)>.84)))
         model.root.setEnabled(nearby)
         if(!nearby) continue
         model.root.rotation.y=member.heading+sidewaysTurn
@@ -315,7 +316,7 @@ export function createSeaLife(scene, material, book) {
   function schools(multiplier,seedOffset=0) {
     const shoal=(start,seed,speed,models,options)=>{
       const move=group(start,seed+seedOffset,speed,models,options)
-      return (time,player,lure)=>move(time*multiplier+seedOffset*.11,player,lure)
+      return (time,player,lure,performanceSpot)=>move(time*multiplier+seedOffset*.11,player,lure,performanceSpot)
     }
     return [
       shoal([3,1],50,.84,[fish(orange,cream),fish(violet,lime),fish(yellow,blue)]),
@@ -333,5 +334,5 @@ export function createSeaLife(scene, material, book) {
     ]
   }
   const groups=[...schools(1),...schools(.5,187)]
-  return (time,player,lure)=>groups.forEach(group=>group(time,player,lure))
+  return (time,player,lure,performanceSpot)=>groups.forEach(group=>group(time,player,lure,performanceSpot))
 }

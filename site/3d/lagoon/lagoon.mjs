@@ -1,6 +1,7 @@
 import { phoneView } from '../phone-view.mjs'
 import { BookReef } from './book-reef.mjs'
 import { createReef } from './reef-view.mjs'
+import { queenEntrance } from './queen-route.mjs'
 import { spawn, swim } from './swim.mjs'
 import { LagoonTreasure } from './treasure.mjs'
 import { GreetingAudio } from './merfolk/greeting-audio.mjs'
@@ -24,7 +25,7 @@ const records=new Map()
 let book, levels=[], selected=0, loadNumber=0, musicGain
 let musicLevel=.28
 let display=phone?'motion':'fullscreen', autoCapture=true
-let heading, headingOffset, permissionRequested=false, wasFullscreen=false, hadLock=false
+let heading, headingOffset, pitchOffset, permissionRequested=false, wasFullscreen=false, hadLock=false
 try {
   const saved=JSON.parse(localStorage.getItem(settingsKey))
   if(['motion','fullscreen','browser'].includes(saved?.display)) display=saved.display
@@ -102,7 +103,7 @@ function activateDisplay() {
 }
 
 for(const select of displaySettings) select.addEventListener('change',()=>{
-  if(display!==select.value) heading=headingOffset=undefined
+  if(display!==select.value) heading=headingOffset=pitchOffset=undefined
   display=select.value
   updateDisplay()
   saveDisplay()
@@ -133,7 +134,8 @@ window.addEventListener('deviceorientation',event=>{
     player.yaw=headingOffset-heading
     if(first) updateDisplay()
   }
-  player.pitch=Math.max(-1.43,Math.min(1.43,angles.pitch))
+  pitchOffset??=player.pitch-angles.pitch
+  player.pitch=Math.max(-1.43,Math.min(1.43,angles.pitch+pitchOffset))
 })
 document.addEventListener('pointerlockchange',()=>{
   const locked=document.pointerLockElement===view
@@ -185,6 +187,10 @@ function play(restart, activate=true) {
   if(!book) return
   if(restart) {
     player=spawn(book)
+    const queen=queenEntrance(book)
+    const dx=queen.x-player.x, dz=queen.z-player.z
+    player.yaw=Math.atan2(dx,dz)
+    player.pitch=Math.atan2(.88-player.y,Math.hypot(dx,dz))
     quest=new LagoonTreasure(treasureCue,book)
     greeting=null
     caption.hidden=true
@@ -192,7 +198,7 @@ function play(restart, activate=true) {
     trident.hidden=true
     tide.hidden=true
     treasureStatus.textContent='Follow the dolphin to the chests'
-    heading=headingOffset=undefined
+    heading=headingOffset=pitchOffset=undefined
   }
   previous=performance.now()
   if(panel.open) panel.close()

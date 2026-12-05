@@ -7,6 +7,7 @@ import { spawn, swim } from '../site/3d/lagoon/swim.mjs'
 import { LagoonTreasure } from '../site/3d/lagoon/treasure.mjs'
 import { greetingApproach, greetingPosition, approachTime } from '../site/3d/lagoon/merfolk/greetings.mjs'
 import { makeMerfolkRoutes, merfolkRoutePose } from '../site/3d/lagoon/merfolk/swimmers.mjs'
+import { createQueenRoute, queenEntrance } from '../site/3d/lagoon/queen-route.mjs'
 
 const pages=JSON.parse(readFileSync(new URL('../site/books/mermaid-lagoon/catalog.json',import.meta.url)))
 assert.equal(pages.length,100)
@@ -15,6 +16,21 @@ for(const entry of pages) {
   const book=new BookReef(record)
   const swimmer=spawn(book)
   const quest=new LagoonTreasure(()=>{},book)
+  const entrance=queenEntrance(book)
+  assert.ok(Math.hypot(entrance.x-swimmer.x,entrance.z-swimmer.z)>.65,entry.page)
+  assert.ok(book.visible(swimmer,entrance),entry.page)
+  const queen=createQueenRoute(book)
+  assert.equal(queen(swimmer,10,.05).following,false,entry.page)
+  const target=book.chests[0]
+  let companion
+  for(let frame=1;frame<=1800;frame++) {
+    companion=queen(target,10+frame*.05,.05)
+    assert.equal(book.swimmerContact(companion.x,companion.z),null,entry.page)
+    if(book.visible(companion,target) && Math.hypot(companion.x-target.x,companion.z-target.z)<1.48) break
+  }
+  assert.equal(companion.following,true,entry.page)
+  assert.ok(book.visible(companion,target),entry.page)
+  assert.ok(Math.hypot(companion.x-target.x,companion.z-target.z)<1.48,entry.page)
   for (let frame=0;frame<120;frame++) swim(swimmer,{},1/60,quest.water,book)
   assert.equal(swimmer.y,book.entry.y,entry.page)
   const items=[...book.chests,...book.gems,book.portal]
@@ -43,4 +59,4 @@ assert.ok(Math.abs(target.x)<Math.abs(from.x))
 assert.deepEqual(greetingApproach(from,viewer,()=>false),from)
 assert.equal(greetingPosition(from,target,approachTime,4).x,target.x)
 assert.equal(greetingPosition(from,target,4,4).x,from.x)
-console.log('All 100 reef records, reachable treasure, portal keys, neutral buoyancy, swimmer paths, and greeting approach verified.')
+console.log('All 100 reef records, reachable treasure, portal keys, neutral buoyancy, swimmer paths, greeting approach, and Little Queen routes verified.')

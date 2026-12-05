@@ -140,7 +140,8 @@ export class LagoonTreasure {
 
   updateDolphin(player,dt) {
     const dolphin=this.dolphin
-    const targetHeight=Math.max(.8,Math.min(2.30,player.y-(this.book ? .38 : .12)))
+    const atEntrance=this.book && distance(player,this.book.entry)<1.1
+    const targetHeight=atEntrance?2.24:Math.max(.8,Math.min(2.30,player.y-(this.book ? .38 : .12)))
     dolphin.y+=(targetHeight-dolphin.y)*Math.min(1,dt*2)
     const swimmer=this.nearest(player)
     const canSee=this.visible(dolphin,swimmer)

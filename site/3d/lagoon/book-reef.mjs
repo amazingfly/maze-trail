@@ -51,7 +51,7 @@ export class BookReef {
       {...this.centers[pick(.72)],y:.56,kind:'key'}]
     this.gems=[.15,.43,.59,.84,.93].map((fraction,i)=>({...this.centers[pick(fraction)],y:1.15+i%3*.16}))
     const firstStep=this.graph[start][0]?.[0]??start
-    this.dolphin={...this.centers[firstStep],y:1.24}
+    this.dolphin={...this.centers[firstStep],y:2.24}
   }
 
   contact(x,z,aboveWalls=false) { return this.layout.wallContact(x,z,0,aboveWalls) }
@@ -86,9 +86,9 @@ export class BookReef {
     return true
   }
 
-  path(from,to) {
+  path(from,to,direct=true) {
     const start=this.nearestWater(from), end=this.nearestWater(to)
-    if(this.visible(start,end)) return [end]
+    if(direct && this.visible(start,end)) return [end]
     const initial=this.layout.cellAt(start.x,start.z), finish=this.layout.cellAt(end.x,end.z)
     const parents=new Map([[initial,null]]), queue=[initial]
     for(let k=0;k<queue.length && !parents.has(finish);k++) {

@@ -15,6 +15,8 @@ import { createMerfolkSwimmers } from './merfolk/swimmers.mjs'
 import { createSeaLife } from './sea-life.mjs'
 import { createTreasureView } from './treasure-view.mjs'
 import { buildBookWalls } from './book-walls.mjs'
+import { createLittleQueen } from './little-queen.mjs'
+import { queenDepartureDistance, queenEntrance } from './queen-route.mjs'
 import { reef, cell, wallTop, waterline } from './swim.mjs'
 
 export function createReef(canvas,{onGreeting,book,engine=new Engine(canvas,true,{},true)}={}) {
@@ -164,6 +166,8 @@ export function createReef(canvas,{onGreeting,book,engine=new Engine(canvas,true
 
   const animateSeaLife = createSeaLife(scene,material,book)
   const animateMerfolk = createMerfolkSwimmers(scene,onGreeting,book)
+  const animateQueen = book && createLittleQueen(scene,book)
+  const royalSpot = book && queenEntrance(book)
   const drawTreasure=createTreasureView(scene,material,camera,book)
   const bubbleMaterial=material('bubble glow','#c9fcff',.32)
   bubbleMaterial.alpha=.65
@@ -180,6 +184,7 @@ export function createReef(canvas,{onGreeting,book,engine=new Engine(canvas,true
   const above = new Color4(.52,.83,.98,1)
   const look = Vector3.Zero()
   let seaLifeStart
+  let lastQuest, leftEntrance
   function draw(player,time,quest) {
     const level=quest?.water??waterline
     surface.position.y=level
@@ -188,8 +193,12 @@ export function createReef(canvas,{onGreeting,book,engine=new Engine(canvas,true
     sky.diffuse.set(1,submerged?.96:1,submerged?1.10:1)
     seaLifeStart??=time
     const lure=quest?.lure && quest.time>=quest.lure.start?quest.lure:null
-    animateSeaLife(time-seaLifeStart,player,lure)
-    animateMerfolk(player,quest)
+    if(lastQuest!==quest) {lastQuest=quest;leftEntrance=false}
+    if(royalSpot && player && Math.hypot(player.x-book.entry.x,player.z-book.entry.z)>queenDepartureDistance) leftEntrance=true
+    const performanceSpot=royalSpot && player && !leftEntrance ? royalSpot : null
+    animateSeaLife(time-seaLifeStart,player,lure,performanceSpot)
+    animateMerfolk(player,quest,performanceSpot)
+    animateQueen?.(player,quest)
     waves.uOffset=time*.021
     lightPattern.uOffset=time*.032
     lightPattern.vOffset=time*.017

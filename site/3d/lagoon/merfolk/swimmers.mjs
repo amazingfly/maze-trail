@@ -42,7 +42,7 @@ export function createMerfolkSwimmers(scene,announce,book) {
     heading:undefined, nextPose:0, delay:0, readyAt:0, latched:false,
   }))
   let previous, previousTime=0, active=null, nextGreeting=1, lastGreeting
-  return (player,quest)=>{
+  return (player,quest,performanceSpot)=>{
     const time=quest?.time??0
     const restart=quest!==previous
     const dt=restart?0:Math.min(.1,Math.max(0,time-previousTime))
@@ -75,8 +75,9 @@ export function createMerfolkSwimmers(scene,announce,book) {
       const pose=greeting?greetingPosition(patrol,greeting.target,totalAge,greeting.duration):patrol
       const dx=player?player.x-pose.x:0, dz=player?player.z-pose.z:0
       const range=player?Math.hypot(dx,player.y-pose.y,dz):Infinity
+      const inPerformance=performanceSpot && Math.hypot(pose.x-performanceSpot.x,pose.z-performanceSpot.z)<1.55
       if(range>3.25) actor.latched=false
-      if(announce && quest && dt>0 && !active && time>=nextGreeting && !actor.latched &&
+      if(announce && quest && !performanceSpot && dt>0 && !active && time>=nextGreeting && !actor.latched &&
         time>=actor.readyAt && range<Math.min(2.55,distanceToCandidate) &&
         range>=.65 && Math.abs(player.y-pose.y)<.86) {
         const along=-dx*Math.sin(player.yaw)-dz*Math.cos(player.yaw)
@@ -85,7 +86,7 @@ export function createMerfolkSwimmers(scene,announce,book) {
           distanceToCandidate=range
         }
       }
-      const visible=range<5.8 && (!book || range>.65)
+      const visible=!inPerformance && range<5.8 && (!book || range>.65)
       actor.anchor.setEnabled(visible)
       const facing=greeting && range<3.6?Math.atan2(dx,dz):pose.heading
       if(facing!==undefined) {
