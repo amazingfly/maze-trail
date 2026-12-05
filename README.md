@@ -97,3 +97,9 @@ python3 scripts/export_mazes.py \
   --book-catalog site/books/mermaid-lagoon/catalog.json \
   --keep-selector
 ```
+
+## Little Queen videos
+
+The [Little Queen gallery](https://amazingfly.github.io/maze-trail/little-queen/) reads `site/little-queen/videos.json`. Run `python3 scripts/sync_little_queen.py` to import videos from the sibling `littlequeen` project. The importer uses the render pipeline’s matching SHA-256 receipts, generates thumbnails with FFmpeg, and lists missing camera views as rendering.
+
+The `maze-trail-little-queen.timer` user timer on the render machine runs the same import in a dedicated Git worktree and pushes new verified renders to GitHub Pages. Check it with `systemctl --user status maze-trail-little-queen.timer` or `journalctl --user -u maze-trail-little-queen.service`.
