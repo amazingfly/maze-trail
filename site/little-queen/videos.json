@@ -48,6 +48,51 @@
     ]
   },
   {
+    "id": "worldgen-concert",
+    "title": "Little Queen Concert Videos",
+    "clips": [
+      {
+        "id": "count-the-feet",
+        "title": "Count The Feet",
+        "render_run": "worldgen-concert-remake",
+        "video": "media/worldgen-concert/count_the_feet-f01ccd9531e1.mp4",
+        "poster": "media/worldgen-concert/count_the_feet-f01ccd9531e1.jpg",
+        "sha256": "f01ccd9531e104189eda3026ad94239182e7e3bd636433f58cd8c691ba4f1c25",
+        "status": "Earlier cut"
+      },
+      {
+        "id": "jellybean-joust",
+        "title": "Jellybean Joust",
+        "render_run": "worldgen-concert-remake",
+        "video": "media/worldgen-concert/jellybean_joust-a2e9bc9e9a51.mp4",
+        "poster": "media/worldgen-concert/jellybean_joust-a2e9bc9e9a51.jpg",
+        "sha256": "a2e9bc9e9a5178393ef09391e55de6786f4c2141fef9ece1992abd9b616f229a",
+        "status": "Earlier cut"
+      },
+      {
+        "id": "not-one-roof",
+        "title": "Not One Roof",
+        "render_run": "worldgen-concert-album",
+        "video": "media/worldgen-concert/not_one_roof-413557200182.mp4",
+        "poster": "media/worldgen-concert/not_one_roof-413557200182.jpg",
+        "sha256": "4135572001826823c5f72b72051e2f7834f3eaf4e4fca23ce6a5ff89ce6ba89c",
+        "status": "Earlier cut"
+      },
+      {
+        "id": "pin-my-crown-on-crooked",
+        "title": "Pin My Crown On Crooked"
+      },
+      {
+        "id": "the-lion-on-my-banner",
+        "title": "The Lion On My Banner"
+      },
+      {
+        "id": "when-the-minute-hand-runs",
+        "title": "When The Minute Hand Runs"
+      }
+    ]
+  },
+  {
     "id": "demo",
     "title": "Little Queen Demo",
     "clips": [
