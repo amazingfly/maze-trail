@@ -62,11 +62,10 @@
       {
         "id": "jellybean-joust",
         "title": "Jellybean Joust",
-        "render_run": "worldgen-concert-remake",
-        "video": "media/worldgen-concert/jellybean_joust-a2e9bc9e9a51.mp4",
-        "poster": "media/worldgen-concert/jellybean_joust-a2e9bc9e9a51.jpg",
-        "sha256": "a2e9bc9e9a5178393ef09391e55de6786f4c2141fef9ece1992abd9b616f229a",
-        "status": "Earlier cut"
+        "render_run": "worldgen-concert-wardrobe",
+        "video": "media/worldgen-concert/jellybean_joust-c07737d3122b.mp4",
+        "poster": "media/worldgen-concert/jellybean_joust-c07737d3122b.jpg",
+        "sha256": "c07737d3122bb6e35d4e99628ee8ab653f9d82fc0352b782fd47c44007aa24b8"
       },
       {
         "id": "not-one-roof",
