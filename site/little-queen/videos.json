@@ -70,11 +70,10 @@
       {
         "id": "not-one-roof",
         "title": "Not One Roof",
-        "render_run": "worldgen-concert-album",
-        "video": "media/worldgen-concert/not_one_roof-413557200182.mp4",
-        "poster": "media/worldgen-concert/not_one_roof-413557200182.jpg",
-        "sha256": "4135572001826823c5f72b72051e2f7834f3eaf4e4fca23ce6a5ff89ce6ba89c",
-        "status": "Earlier cut"
+        "render_run": "worldgen-concert-wardrobe",
+        "video": "media/worldgen-concert/not_one_roof-df09a99c2be8.mp4",
+        "poster": "media/worldgen-concert/not_one_roof-df09a99c2be8.jpg",
+        "sha256": "df09a99c2be8bb8b1cb083c5ad0906508b48e6a4412b3ded2c259539ae4b3334"
       },
       {
         "id": "pin-my-crown-on-crooked",
