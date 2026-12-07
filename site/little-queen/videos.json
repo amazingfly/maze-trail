@@ -54,11 +54,10 @@
       {
         "id": "count-the-feet",
         "title": "Count The Feet",
-        "render_run": "worldgen-concert-remake",
-        "video": "media/worldgen-concert/count_the_feet-f01ccd9531e1.mp4",
-        "poster": "media/worldgen-concert/count_the_feet-f01ccd9531e1.jpg",
-        "sha256": "f01ccd9531e104189eda3026ad94239182e7e3bd636433f58cd8c691ba4f1c25",
-        "status": "Earlier cut"
+        "render_run": "worldgen-concert-wardrobe",
+        "video": "media/worldgen-concert/count_the_feet-8ad25f6e8abf.mp4",
+        "poster": "media/worldgen-concert/count_the_feet-8ad25f6e8abf.jpg",
+        "sha256": "8ad25f6e8abf27c912e7686d43dd36d0f7cf3beb7a3cf631e2ed217dd9b5798b"
       },
       {
         "id": "jellybean-joust",
