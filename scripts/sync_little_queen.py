@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -15,27 +16,33 @@ DEFAULT_VIEWS = ("front", "three-quarter", "side", "rear", "orbit")
 VIEW_ORDER = ("performance", *DEFAULT_VIEWS)
 RUN_TITLES = {"encore": "The Royal Greeting", "demo": "Little Queen Demo"}
 SAFE_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+CONCERT_RUNS = ("worldgen-concert-wardrobe", "worldgen-concert-remake", "worldgen-concert-album")
+TRACK_NAME = re.compile(r"little_queen_([a-z0-9]+(?:_[a-z0-9]+)*)")
+MAX_VIDEO_BYTES = 90_000_000
 
 
 def title(name):
     return name.replace("-", " ").title()
 
 
-def copy_video(source, destination, previous, ffmpeg):
+def copy_video(source, destination, previous, ffmpeg, concert=False):
     try:
         receipt = json.loads(source.with_suffix(".json").read_text())
+        if not isinstance(receipt, dict) or (concert and receipt.get("full_decode") is not True):
+            return None
         with source.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
     except (FileNotFoundError, json.JSONDecodeError):
-        return previous
-    if not isinstance(receipt, dict) or receipt.get("sha256") != digest:
-        return previous
+        return None
+    if receipt.get("sha256") != digest:
+        return None
     if previous and previous["sha256"] == digest and (destination / previous["video"]).is_file() \
             and (destination / previous["poster"]).is_file():
         return previous
 
-    name = f"{source.stem}-{digest[:12]}"
-    video = f"media/{source.parent.parent.name}/{name}.mp4"
+    slug = source.stem.removeprefix("little_queen_") if concert else source.stem
+    album = "worldgen-concert" if concert else source.parent.parent.name
+    video = f"media/{album}/{slug}-{digest[:12]}.mp4"
     poster = video.removesuffix(".mp4") + ".jpg"
     with TemporaryDirectory(dir=destination) as staging:
         staged = Path(staging)
@@ -43,7 +50,23 @@ def copy_video(source, destination, previous, ffmpeg):
         shutil.copyfile(source, copy)
         with copy.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                return previous
+                return None
+        if concert and copy.stat().st_size > MAX_VIDEO_BYTES:
+            web = staged / "web.mp4"
+            duration = receipt.get("duration")
+            if not isinstance(duration, (float, int)) or not math.isfinite(duration) or duration <= 0:
+                raise ValueError(f"Missing valid duration for {source}")
+            audio_rate = 160_000
+            video_rate = int(8 * 80_000_000 / duration) - audio_rate
+            subprocess.run([ffmpeg, "-nostdin", "-loglevel", "error", "-i", copy,
+                            "-map", "0:v:0", "-map", "0:a:0", "-c:v", "libx264",
+                            "-preset", "veryfast", "-threads", "3", "-pix_fmt", "yuv420p",
+                            "-b:v", str(video_rate), "-maxrate", str(video_rate),
+                            "-bufsize", str(2 * video_rate), "-c:a", "aac",
+                            "-b:a", str(audio_rate), "-movflags", "+faststart", web], check=True)
+            if web.stat().st_size > MAX_VIDEO_BYTES:
+                raise ValueError(f"Web copy exceeds the publishing limit for {source}")
+            copy = web
         thumbnail = staged / "poster.jpg"
         subprocess.run([ffmpeg, "-nostdin", "-loglevel", "error", "-ss", "0.5",
                         "-i", copy, "-frames:v", "1", "-vf", "scale=480:-2",
@@ -56,6 +79,42 @@ def copy_video(source, destination, previous, ffmpeg):
         copy.replace(destination / video)
         thumbnail.replace(destination / poster)
     return {"video": video, "poster": poster, "sha256": digest}
+
+
+def sync_concert(source, destination, existing, ffmpeg):
+    try:
+        batch = json.loads((source / "runs" / CONCERT_RUNS[0] / "videos" / "batch.json").read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return existing
+
+    clips = {clip["id"]: clip for clip in existing["clips"]} if existing else {}
+    for track in batch["tracks"]:
+        match = TRACK_NAME.fullmatch(track)
+        if not match:
+            continue
+        stem = match[1]
+        clip_id = stem.replace("_", "-")
+        previous = clips.get(clip_id)
+        last_published = previous.get("render_run") if previous else None
+        for run in CONCERT_RUNS:
+            folder = source / "runs" / run
+            candidates = [folder / "videos" / track / f"{stem}.mp4"]
+            if run == CONCERT_RUNS[0]:
+                candidates.append(folder / "colab" / "raw" / f"{track}.mp4")
+            published = previous if previous and "video" in previous else None
+            for candidate in candidates:
+                media = copy_video(candidate, destination, published, ffmpeg, concert=True)
+                if media:
+                    clip = {"id": clip_id, "title": title(clip_id), "render_run": run}
+                    clip.update({key: media[key] for key in ("video", "poster", "sha256")})
+                    if run != CONCERT_RUNS[0]:
+                        clip["status"] = "Earlier cut"
+                    clips[clip_id] = clip
+                    break
+            if media or last_published == run:
+                break
+        clips.setdefault(clip_id, {"id": clip_id, "title": title(clip_id)})
+    return {"id": "worldgen-concert", "title": "Little Queen Concert Videos", "clips": list(clips.values())}
 
 
 def sync(source, destination, ffmpeg):
@@ -77,12 +136,16 @@ def sync(source, destination, ffmpeg):
             previous = clips.get(view, {})
             clip = {"id": view, "title": "Performance cut" if view == "performance" else title(view)}
             clip.update(copy_video(renders / f"{view}.mp4", destination,
-                                   previous if "video" in previous else None, ffmpeg) or {})
+                                   previous if "video" in previous else None, ffmpeg) or previous)
             clips[view] = clip
         order = {view: i for i, view in enumerate(VIEW_ORDER)}
         entry["clips"] = sorted(clips.values(), key=lambda clip: (order.get(clip["id"], len(order)), clip["id"]))
 
-    ordered = sorted(runs.values(), key=lambda run: (run["id"] != "encore", run["id"]))
+    concert = sync_concert(source, destination, runs.get("worldgen-concert"), ffmpeg)
+    if concert:
+        runs[concert["id"]] = concert
+    priority = {"encore": 0, "worldgen-concert": 1}
+    ordered = sorted(runs.values(), key=lambda run: (priority.get(run["id"], 2), run["id"]))
     content = json.dumps(ordered, indent=2) + "\n"
     if not manifest.exists() or content != manifest.read_text():
         with TemporaryDirectory(dir=destination) as staging:

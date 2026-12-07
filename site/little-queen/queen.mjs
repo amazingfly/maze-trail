@@ -51,6 +51,7 @@ function showLibrary(runs) {
       icon.setAttribute('aria-hidden', 'true')
       add(card, 'span', clip.title)
       if (clip.video) {
+        if (clip.status) add(card, 'small', clip.status)
         card.type = 'button'
         card.setAttribute('aria-pressed', 'false')
         card.addEventListener('click', () => selectClip(run, clip, card, true))

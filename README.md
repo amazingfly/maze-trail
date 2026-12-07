@@ -102,4 +102,6 @@ python3 scripts/export_mazes.py \
 
 The [Little Queen gallery](https://amazingfly.github.io/maze-trail/little-queen/) reads `site/little-queen/videos.json`. Run `python3 scripts/sync_little_queen.py` to import videos from the sibling `littlequeen` project. The importer uses the render pipeline’s matching SHA-256 receipts, generates thumbnails with FFmpeg, and lists missing camera views as rendering.
 
+The concert section follows the track list in `runs/worldgen-concert-wardrobe/videos/batch.json`. The importer checks both local and downloaded Colab finals for a matching receipt that confirms full decode. It uses available earlier WorldGen cuts until the wardrobe revision is ready. Oversized concert videos get an H.264 web copy at the original frame size and frame rate.
+
 The `maze-trail-little-queen.timer` user timer on the render machine runs the same import in a dedicated Git worktree and pushes new verified renders to GitHub Pages. Check it with `systemctl --user status maze-trail-little-queen.timer` or `journalctl --user -u maze-trail-little-queen.service`.
