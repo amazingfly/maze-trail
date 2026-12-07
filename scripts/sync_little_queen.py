@@ -144,7 +144,7 @@ def sync(source, destination, ffmpeg):
     concert = sync_concert(source, destination, runs.get("worldgen-concert"), ffmpeg)
     if concert:
         runs[concert["id"]] = concert
-    priority = {"encore": 0, "worldgen-concert": 1}
+    priority = {"worldgen-concert": 0, "encore": 1}
     ordered = sorted(runs.values(), key=lambda run: (priority.get(run["id"], 2), run["id"]))
     content = json.dumps(ordered, indent=2) + "\n"
     if not manifest.exists() or content != manifest.read_text():
