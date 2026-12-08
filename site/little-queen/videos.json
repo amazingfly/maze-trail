@@ -29,7 +29,11 @@
       },
       {
         "id": "pin-my-crown-on-crooked",
-        "title": "Pin My Crown On Crooked"
+        "title": "Pin My Crown On Crooked",
+        "render_run": "worldgen-concert-wardrobe",
+        "video": "media/worldgen-concert/pin_my_crown_on_crooked-95ba8aaada22.mp4",
+        "poster": "media/worldgen-concert/pin_my_crown_on_crooked-95ba8aaada22.jpg",
+        "sha256": "95ba8aaada22a693744ad285e21dfc9bb1c0497cf28c530e5db690c709f23641"
       },
       {
         "id": "the-lion-on-my-banner",
