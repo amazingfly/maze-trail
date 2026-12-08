@@ -37,11 +37,19 @@
       },
       {
         "id": "the-lion-on-my-banner",
-        "title": "The Lion On My Banner"
+        "title": "The Lion On My Banner",
+        "render_run": "worldgen-concert-wardrobe",
+        "video": "media/worldgen-concert/the_lion_on_my_banner-59548d506eef.mp4",
+        "poster": "media/worldgen-concert/the_lion_on_my_banner-59548d506eef.jpg",
+        "sha256": "59548d506eef694b3c4cd7c1a98fa6074efd92af4fb91c3f58849584e7f2fdb9"
       },
       {
         "id": "when-the-minute-hand-runs",
-        "title": "When The Minute Hand Runs"
+        "title": "When The Minute Hand Runs",
+        "render_run": "worldgen-concert-wardrobe",
+        "video": "media/worldgen-concert/when_the_minute_hand_runs-e89ef2457c30.mp4",
+        "poster": "media/worldgen-concert/when_the_minute_hand_runs-e89ef2457c30.jpg",
+        "sha256": "e89ef2457c301e24ec73698ad1296d25c20ff2a7cb7530971855c547ae8dcc85"
       }
     ]
   },
