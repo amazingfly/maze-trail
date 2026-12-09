@@ -141,5 +141,31 @@
         "sha256": "a4fe048368ecbd23bdd2db337f75fd45feaf36418245a7b1fd6708bb74055c66"
       }
     ]
+  },
+  {
+    "id": "straight-hair",
+    "title": "Straight Hair",
+    "clips": [
+      {
+        "id": "front",
+        "title": "Front"
+      },
+      {
+        "id": "three-quarter",
+        "title": "Three Quarter"
+      },
+      {
+        "id": "side",
+        "title": "Side"
+      },
+      {
+        "id": "rear",
+        "title": "Rear"
+      },
+      {
+        "id": "orbit",
+        "title": "Orbit"
+      }
+    ]
   }
 ]
